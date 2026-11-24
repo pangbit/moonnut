@@ -22,7 +22,7 @@ To check a specific package, keep its ZIP outside the checkout. Use the same
 toolchain and dependency cache as the checkout, and run:
 
 ```sh
-python3 scripts/packaged_snapshot_smoke.py --archive /path/to/pangbit-moonnut-0.1.0.zip
+python3 scripts/packaged_snapshot_smoke.py --archive /path/to/pangbit-moonnut-0.2.0.zip
 ```
 
 The package consumer imports the library from the extracted ZIP.

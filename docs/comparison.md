@@ -7,12 +7,13 @@ reference is Network UPS Tools 2.8.4. The library depends on
 | Interface | Fixed upstream source |
 | --- | --- |
 | CLI reads and foreground logging | [upsc](https://github.com/networkupstools/nut/blob/v2.8.4/clients/upsc.c), [upsrw](https://github.com/networkupstools/nut/blob/v2.8.4/clients/upsrw.c), [upslog](https://github.com/networkupstools/nut/blob/v2.8.4/clients/upslog.c) |
-| Library calls and Python data shapes | [libupsclient](https://github.com/networkupstools/nut/blob/v2.8.4/clients/upsclient.c), [libnutclient](https://github.com/networkupstools/nut/blob/v2.8.4/clients/nutclient.cpp), [PyNUT](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in) |
+| Library calls and Python data shapes | [libupsclient](https://github.com/networkupstools/nut/blob/v2.8.4/clients/upsclient.c), [libnutclient](https://github.com/networkupstools/nut/blob/v2.8.4/clients/nutclient.cpp), [PyNUT 1.8.0](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in) |
 | Protocol definitions and upstream licensing | [NUT 2.8.4 source and license notices](https://github.com/networkupstools/nut/tree/v2.8.4), [RFC 9271](https://www.rfc-editor.org/rfc/rfc9271) |
 
-The optional reference adapters in `scripts/` are test consumers. They call
-separately installed libraries and stay outside the MoonNUT runtime.
-The package's project license is [Apache-2.0](../LICENSE).
+The package includes MoonNUT's own comparison adapters. They use external
+copies of the NUT C and C++ client libraries (GPL-2.0-or-later) or the
+PyNUT module (GPL-3.0-or-later). MoonNUT's own code is Apache-2.0.
+[Upstream license notices](https://github.com/networkupstools/nut/blob/v2.8.4/COPYING) · [MoonNUT license](../LICENSE)
 
 ## 中文
 

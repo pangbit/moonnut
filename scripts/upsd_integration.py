@@ -134,7 +134,7 @@ def validate_pynut(path):
     if ROOT == path or ROOT in path.parents:
         raise RuntimeError("Keep the GPL reference outside this repository")
     if hashlib.sha256(path.read_bytes()).hexdigest() != PYNUT_SHA256:
-        raise RuntimeError("Expected the unmodified official PyNUT v2.8.4 reference")
+        raise RuntimeError("Expected the unmodified PyNUT 1.8.0 module from NUT 2.8.4")
     return path
 
 
@@ -225,7 +225,7 @@ def main():
     parser.add_argument("--session-reference", type=Path, help="compiled loopback libupsclient session probe")
     parser.add_argument("--nut-reference", type=Path, help="compiled read-only libupsclient probe")
     parser.add_argument("--pynut", type=validate_pynut,
-                        help="External official PyNUT v2.8.4 module (SHA-256 verified)")
+                        help="External PyNUT 1.8.0 module from NUT 2.8.4 (SHA-256 verified)")
     args = parser.parse_args()
     if os.geteuid() == 0:
         raise RuntimeError("Run as a regular user, not root")

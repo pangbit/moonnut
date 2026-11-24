@@ -103,14 +103,14 @@ ZIP in an empty directory and run the following there.
 
 ```sh
 mkdir sdk app
-python3 -m zipfile -e pangbit-moonnut-0.1.0.zip sdk
+python3 -m zipfile -e pangbit-moonnut-0.2.0.zip sdk
 cp sdk/examples/power_events/main.mbt sdk/examples/power_events/moon.pkg app/
 cat > app/moon.mod <<'EOF'
 name = "local/power-events"
 version = "0.1.0"
 preferred_target = "native"
 import {
-  "pangbit/moonnut@0.1.0",
+  "pangbit/moonnut@0.2.0",
   "moonbitlang/async@0.22.4",
 }
 EOF

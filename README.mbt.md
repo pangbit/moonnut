@@ -163,9 +163,8 @@ required; do not mix raw line IO with typed requests while replies are outstandi
 - [RFC 9271](https://www.rfc-editor.org/rfc/rfc9271): informational UPS protocol description.
 - [NUT network protocol](https://networkupstools.org/docs/developer-guide.chunked/net-protocol.html):
   practical `upsd` behavior and differences from RFC 9271.
-- [Network UPS Tools](https://github.com/networkupstools/nut) and its
-  [PyNUT reference, v2.8.4](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in):
-  reference ecosystem, not embedded dependencies.
+- Compatibility tests use external clients from Network UPS Tools 2.8.4,
+  including its PyNUT module 1.8.0. [NUT release](https://github.com/networkupstools/nut/tree/v2.8.4) · [PyNUT source](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in)
 
 RFC 9271 describes mandatory authentication; historical NUT installations also
 allow anonymous read-only queries. moonnut permits anonymous reads but respects

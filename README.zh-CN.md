@@ -136,9 +136,7 @@ C++ LIST 语义错误刻意保留参考游标。Session 打开时仍可能存在
 - [RFC 9271](https://www.rfc-editor.org/rfc/rfc9271)：信息类 UPS 协议描述。
 - [NUT 网络协议文档](https://networkupstools.org/docs/developer-guide.chunked/net-protocol.html)：
   实际 `upsd` 行为及与 RFC 的差异。
-- [Network UPS Tools](https://github.com/networkupstools/nut) 与
-  [PyNUT v2.8.4](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in)：
-  参考项目，不是嵌入式依赖。
+- 兼容性测试调用 Network UPS Tools 2.8.4 的外部客户端，包括其中的 PyNUT 1.8.0 模块。[NUT 发行版本](https://github.com/networkupstools/nut/tree/v2.8.4) · [PyNUT 源码](https://github.com/networkupstools/nut/blob/v2.8.4/scripts/python/module/PyNUT.py.in)
 
 RFC 9271 描述强制认证，但历史 NUT 部署允许匿名只读查询。moonnut 允许匿名查询，
 遵守 `ERR ACCESS-DENIED`，不宣称符合 RFC 的全部安全要求。
