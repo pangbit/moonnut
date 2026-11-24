@@ -1,5 +1,11 @@
 name: Read-only client checks
-on: workflow_dispatch
+on:
+  push:
+    branches: [review/public-client]
+  # The filter selects the PR base. Review main's workflows and obtain
+  # maintainer approval before opening a PR against main.
+  pull_request:
+    branches: [review/public-client]
 
 permissions:
   contents: read
