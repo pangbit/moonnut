@@ -1,0 +1,322 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  label : String
+  mode : String
+  name : String
+  exchanges : Array[(String, String)]
+  expected : @json.Json
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  case : Case
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        for (request, reply) in case.exchanges {
+          let line = tcp.read_until("\n").unwrap()
+          requests.push(line)
+          assert_eq(line, request)
+          tcp.write(reply)
+        }
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = (if reference {
+          ["127.0.0.1", port, "--device"]
+        } else {
+          [port]
+        }) +
+        [case.mode, case.name]
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  assert_eq(observed.stderr, "")
+  assert_eq(observed.requests, case.exchanges.map(exchange => exchange.0))
+  assert_eq(@json.parse(observed.stdout), case.expected)
+}
+
+///|
+fn valid(name : String) -> @json.Json {
+  { "name": @json.to_json(name), "valid": true, "bound": true }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected DEVICE_PROBE EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let discovery = "BEGIN LIST UPS\nUPS z last\nUPS \"rack 电源\" first\nUPS \"\" empty\nUPS z duplicate\nUPS a first\nEND LIST UPS\n"
+  let cases : Array[Case] = [
+    {
+      label: "getDevices-one-LIST-sorted-unique-nonempty-handles",
+      mode: "devices",
+      name: "",
+      exchanges: [("LIST UPS", discovery)],
+      expected: [valid("a"), valid("rack 电源"), valid("z")],
+    },
+    {
+      label: "getDevices-empty-set",
+      mode: "devices",
+      name: "",
+      exchanges: [("LIST UPS", "BEGIN LIST UPS\nEND LIST UPS\n")],
+      expected: [],
+    },
+    {
+      label: "hasDevice-is-case-sensitive",
+      mode: "has",
+      name: "Z",
+      exchanges: [("LIST UPS", discovery)],
+      expected: false,
+    },
+    {
+      label: "lookup-key-is-not-a-wire-argument",
+      mode: "has",
+      name: "z\n",
+      exchanges: [("LIST UPS", discovery)],
+      expected: false,
+    },
+    {
+      label: "missing-device-empty-unbound-and-six-local-invalid-reads",
+      mode: "lookup",
+      name: "missing",
+      exchanges: [("GET UPSDESC missing", "ERR UNKNOWN-UPS\n")],
+      expected: {
+        "device": { "name": "", "valid": false, "bound": false },
+        "copy_equal": true,
+        "same_parent": false,
+        "invalid_reads": [
+          "Invalid device", "Invalid device", "Invalid device", "Invalid device",
+          "Invalid device", "Invalid device",
+        ],
+        "valid_after_close": false,
+        "connected_after_close": false,
+      },
+    },
+    {
+      label: "found-device-retains-name-parent-and-validity-after-disconnect",
+      mode: "lookup",
+      name: "rack 电源",
+      exchanges: [("GET UPSDESC rack 电源", "UPSDESC rack 电源 lookup\n")],
+      expected: {
+        "device": valid("rack 电源"),
+        "copy_equal": true,
+        "same_parent": true,
+        "valid_after_close": true,
+        "connected_after_close": false,
+      },
+    },
+    {
+      label: "TcpClient-lookup-accepts-no-description-value",
+      mode: "lookup",
+      name: "demo",
+      exchanges: [("GET UPSDESC demo", "UPSDESC demo\n")],
+      expected: {
+        "device": valid("demo"),
+        "copy_equal": true,
+        "same_parent": true,
+        "valid_after_close": true,
+        "connected_after_close": false,
+      },
+    },
+    {
+      label: "TcpClient-lookup-other-canonical-error-propagates",
+      mode: "lookup",
+      name: "stale",
+      exchanges: [("GET UPSDESC stale", "ERR DATA-STALE\n")],
+      expected: { "error": "DATA-STALE" },
+    },
+    {
+      label: "six-direct-Device-read-delegates-share-original-connection",
+      mode: "read",
+      name: "rack 电源",
+      exchanges: [
+        ("GET UPSDESC rack 电源", "UPSDESC rack 电源 lookup\n"),
+        (
+          "GET UPSDESC rack 电源", "UPSDESC rack 电源 \"电源 #1=A\" ignored\n",
+        ),
+        (
+          "GET VAR rack 电源 ups.status", "VAR rack 电源 ups.status OL \"\" OL\n",
+        ),
+        (
+          "LIST VAR rack 电源", "BEGIN LIST VAR rack 电源\nVAR rack 电源 ups.status OLD\nVAR rack 电源 ups.status OL \"\"\nVAR rack 电源 ups.model \"电源 #1=A\"\nEND LIST VAR rack 电源\n",
+        ),
+        (
+          "LIST VAR rack 电源", "BEGIN LIST VAR rack 电源\nVAR rack 电源 z 1\nVAR rack 电源 a 2\nVAR rack 电源 z 3\nEND LIST VAR rack 电源\n",
+        ),
+        (
+          "LIST RW rack 电源", "BEGIN LIST RW rack 电源\nRW rack 电源 voltage 1\nEND LIST RW rack 电源\n",
+        ),
+        (
+          "LIST CMD rack 电源", "BEGIN LIST CMD rack 电源\nCMD rack 电源 test.two\nCMD rack 电源 test.one\nEND LIST CMD rack 电源\n",
+        ),
+      ],
+      expected: {
+        "device": valid("rack 电源"),
+        "copy_equal": true,
+        "same_parent": true,
+        "description": "电源 #1=A",
+        "values": ["OL", "", "OL"],
+        "all": { "ups.status": ["OL", ""], "ups.model": ["电源 #1=A"] },
+        "variables": ["a", "z"],
+        "writable": ["voltage"],
+        "commands": ["test.one", "test.two"],
+        "valid_after_close": true,
+        "connected_after_close": false,
+      },
+    },
+    {
+      label: "Device-LIST-error-propagates-and-follow-read-keeps-cursor",
+      mode: "error",
+      name: "rack 电源",
+      exchanges: [
+        ("GET UPSDESC rack 电源", "UPSDESC rack 电源 lookup\n"),
+        (
+          "LIST CMD rack 电源", "BEGIN LIST CMD rack 电源\nCMD rack 电源 test.one\nERR DATA-STALE\n",
+        ),
+        ("GET VAR rack 电源 ups.status", "VAR rack 电源 ups.status AFTER\n"),
+      ],
+      expected: {
+        "device": valid("rack 电源"),
+        "copy_equal": true,
+        "same_parent": true,
+        "error": "DATA-STALE",
+        "connected_after_error": true,
+        "follow": ["AFTER"],
+        "valid_after_close": true,
+        "connected_after_close": false,
+      },
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      case,
+      moonnut: observe(args[1], case, false),
+      official: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  let after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "Device discovery, binding/name validity and six direct read delegates; child objects and full object/ABI/lifetime parity remain open",
+      "profile": "plaintext loopback; cleared child environment; no credentials or devices; Mac without reference is local expectations only; normalized API JSON, not CLI diagnostics",
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  for result in results {
+    if result.official is Some(observed) {
+      verify(result.case, observed)
+    }
+  }
+  println(
+    if args.length() == 4 {
+      "Reference: 10 direct public Device observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for result in results {
+    verify(result.case, result.moonnut)
+  }
+  println(
+    "PASS: 10 C++ Device discovery/delegate cases with exact request traces",
+  )
+}

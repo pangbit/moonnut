@@ -16,6 +16,7 @@ async test "cancelled query closes its connection and permits another query" {
         defer first.close()
         assert_eq(first.read_until("\n"), Some("LIST UPS"))
         received.release()
+        assert_eq(first.read_until("\n"), Some("LOGOUT"))
         assert_eq(first.read_some(), None)
         let (second, _) = server.accept()
         defer second.close()
@@ -53,6 +54,7 @@ async test "timed out query closes its connection and permits another query" {
         let (first, _) = server.accept()
         defer first.close()
         assert_eq(first.read_until("\n"), Some("LIST UPS"))
+        assert_eq(first.read_until("\n"), Some("LOGOUT"))
         assert_eq(first.read_some(), None)
         let (second, _) = server.accept()
         defer second.close()
@@ -85,8 +87,8 @@ async test "concurrent operations on one client keep separate response streams" 
   )
   fn reply(command : String?) -> String raise {
     match command {
-      Some("GET VAR \"demo\" \"alpha\"") => "VAR demo alpha \"A\"\n"
-      Some("GET VAR \"demo\" \"beta\"") => "VAR demo beta \"B\"\n"
+      Some("GET VAR demo alpha") => "VAR demo alpha \"A\"\n"
+      Some("GET VAR demo beta") => "VAR demo beta \"B\"\n"
       _ => raise Protocol("unexpected concurrent test request")
     }
   }

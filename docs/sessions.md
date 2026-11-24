@@ -5,6 +5,8 @@ and close a separate connection. Use `connect()` to obtain an explicit `Session`
 or `with_session()` to guarantee closure when a callback returns, throws or is
 cancelled. All 17 read methods are available on the same session.
 For incremental LIST rows and explicit completion errors, use [scoped streaming](streaming.md).
+For caller-framed queries and independent byte-line sends/reads, see
+[line IO](line-io.md); callers own reply consumption between these individual calls.
 
 ```mbt
 // In an async application; use an authorized endpoint and credential provider.
@@ -22,9 +24,14 @@ client.with_session(session => {
 | `set_username(value)` / `set_password(value)` | Independently submit credentials; repeated setters propagate the server error |
 | `get_tracking()` | `GET TRACKING` → `Bool`, connection-local state |
 | `set_tracking(enabled)` | `SET TRACKING ON/OFF`; requires both credential fields to have been submitted in NUT 2.8.4 |
-| `get_tracking_status(id)` | `GET TRACKING id` → `TrackingStatus` |
+| `get_tracking_status(id)` | `GET TRACKING id` → `TrackingStatus`, original C-profile error/encoding rules |
+| `has_feature_cpp(name)` / `is_feature_enabled_cpp(name)` | [C++ GET-only feature reads](cpp-features.md), support distinct from enabled state |
+| `get_tracking_status_cpp(id)` | C++ empty-ID shortcut and complete-result mapping; no task submission |
+| `sendline(bytes, write_timeout_ms?)` / `readline(read_timeout_ms?)` | Independent raw IO; caller supplies LF, reads return Bytes including raw ERR/CR/empty lines |
+| `readline_c(buffer_size, read_timeout_ms?)` | Read up to `buffer_size - 1` bytes or LF using the same cursor. A full fragment leaves the next byte pending. See [C buffer capacity](line-io.md#c-buffer-capacity--c-调用方缓冲区). |
 | `login(ups)` | Explicit `LOGIN`; registers a power consumer and changes NUMLOGINS/LIST CLIENT |
 | `logout()` | `LOGOUT`, validate `OK Goodbye`, close the connection |
+| `disconnect()` | Send LOGOUT and close without reading a reply; serialized, bounded cleanup IO |
 | `close()` | Idempotent immediate local close; no network command |
 | `is_closed()` / `is_tls()` | Local connection/encryption state; TLS alone does not imply certificate verification |
 
@@ -35,22 +42,30 @@ enable tracking and read anonymous data while LOGIN is denied. LOGIN is never
 sent implicitly or used to check a password. Explicit SET VAR, INSTCMD, PRIMARY/MASTER and FSD are documented in the
 [control stage](controls.md); none is implicit in session setup.
 
-`TrackingStatus` distinguishes `Pending`, `Success`, `Unknown`, `InvalidArgument`
+For `get_tracking_status`, `TrackingStatus` distinguishes `Pending`, `Success`, `Unknown`, `InvalidArgument`
 and `Failed`. The last three are NUT tracking outcomes, despite their `ERR` wire
 prefix. Other protocol errors, including FEATURE-NOT-CONFIGURED, still raise
-`NutError::Server`. This is the explicit network-command profile: an empty ID is
-sent as an empty quoted argument. The C++ library's shortcut treating an empty ID
-as success without sending anything is a separate unresolved mapping in L19.
+`NutError::Server`. GET arguments now use libupsclient's encoder: an empty ID
+leaves only the argument separator, not an empty quoted token. The separate
+`get_tracking_status_cpp` implements the C++ empty-ID Success shortcut without
+IO, including on closed Sessions, and returns Failed for other complete result
+lines. This does not establish that a task ran. See [C++ feature/tracking](cpp-features.md)
+for direct evidence and the remaining L19 boundaries.
 The [control comparison](controls.md) creates real upsd tracking IDs with an
 in-memory driver; see its separate execution status and evidence. This API never starts or retries an operation.
 
 Session requests are serialized with the async library's mutex. A complete server
 error before a list begins leaves the connection usable. An incomplete list,
 framing/transport failure, timeout or cancellation after acquiring the stream
-closes it; queued requests then fail with `ConnectionClosed`. Cancelling while
-waiting for the mutex does not close another request's connection. Fully consumed
+closes it; queued requests then fail with `ConnectionClosed` (the C++ feature
+probe maps query errors to false). Cancelling while
+waiting for the mutex does not close another request's connection. Raw line IO
+serializes each individual send/read, not a multi-call exchange. Fully consumed
 scalar replies can fail typed validation without leaving unread response bytes.
 There is no implicit reconnect or replay, including after an uncertain outcome.
+Failed exchanges attempt no-reply LOGOUT before closing; an explicit LOGOUT
+exchange closes without sending it again. This cleanup uses the configured read
+timeout and can extend an operation's deadline while cancellation is protected.
 
 `timeout_ms`, when supplied, covers connect/authentication for `connect`, each
 request including lock wait for `Session`, and the entire callback for
@@ -64,18 +79,10 @@ unverified TLS, plaintext including credentials after STARTTLS refusal. Use
 explicit `Tls` or `TlsCaFile` when certificate and hostname verification is needed.
 No real UPS or host shutdown action is used in validation.
 
-[CI 42984926159](https://github.com/pangbit/moonnut/actions/runs/42984926159) passed for code `c2527e0457a2905c610661fde1b5e341c9c95b3a`.
-The native fixtures cover state sequencing, recoverable errors, distinct tracking
-outcomes, per-reply limits, concurrent serialization and cancellation. The Linux
-integration adds a LOGIN-only disposable account and compares 44 observable
-outcomes with installed official libupsclient on the same virtual upsd. It covers
-two simultaneous LOGIN clients, repeated addresses, logout cleanup, wrong
-password, and fresh-session state. Plaintext and default TLS use matching transport
-profiles; moonnut verified TLS repeats the same semantic trace against the C
-TRYSSL reference. Login count cleanup is checked eventually within one second,
-not assumed to happen at the instant the Goodbye line arrives.
-
 ## 中文
+
+[独立行 IO](line-io.md)允许调用方先发查询再逐行读取原始 Bytes；发送不补换行，读取保留
+CR/空行/ERR。每次调用串行，多次调用不是整体事务，调用方必须消费完自己的回复。
 
 `Client` 的 17 项读取仍各自使用新连接；`connect()` 返回显式持久 `Session`，
 `with_session()` 在回调返回、抛错或取消时保证关闭。会话拥有同样的 17 项读取 API，
@@ -87,22 +94,22 @@ USERNAME/PASSWORD 的 OK 只是接收确认。NUT 2.8.4 的分派入口要求 SE
 也不以 LOGIN 探测密码。后续新增的写变量、即时命令、PRIMARY/MASTER 和 FSD 见
 [控制阶段](controls.md#中文)，不会在建连时隐式发送。
 
-TrackingStatus 保留五种结果；ERR UNKNOWN、ERR INVALID-ARGUMENT、ERR FAILED
+原 `get_tracking_status` 保留五种结果；ERR UNKNOWN、ERR INVALID-ARGUMENT、ERR FAILED
 按 tracking 结果返回，其他协议错误仍抛出 Server。空 ID 按网络协议原样发送；C++ 库
-不发送请求、直接把空 ID 当作成功的规则仍是 L19 未完成映射。真实有效 ID 的结果生命周期
+不发送请求、直接把空 ID 当作成功的规则由独立 `get_tracking_status_cpp` 实现，
+含关闭 Session；其他完整结果行返回 Failed。原接口行为保留，详见
+[C++ 只读查询](cpp-features.md)的实际证据和剩余 L19 范围。真实有效 ID 的结果生命周期
 由独立[内存控制夹具](controls.md#中文)验证，执行状态单独记录，不代表实物效果。
 
 会话内请求串行执行。列表开始前的完整服务端错误不会关闭连接；未读完列表、分帧或
 传输错误、请求执行中的超时/取消会关闭连接。排队期间取消不会影响正在执行的请求。
-关闭后的调用报 ConnectionClosed，不自动重连或重发。完整标量行的类型校验错误不留下
+关闭后的普通查询报 ConnectionClosed，C++ 探测/空 ID 例外见上表；不自动重连或重发。
+完整标量行的类型校验错误不留下
 未读数据。字节/行数上限按每个响应重置。connect 的总超时覆盖连接及凭据提交，Session
 总超时覆盖单次请求及锁等待，with_session 总超时覆盖整个回调。
+失败交换在关闭前尝试发送不等回复的 LOGOUT；显式 LOGOUT 失败时不再重发。
+清理使用读超时时限并保护取消，因此可能延长操作截止时间；这仍是与 C 的计时差异。
 
 默认传输仍遵从用户选择的官方 CLI 行为：不验证证书的 TLS，STARTTLS 拒绝后可明文发送
 凭据。需要验证时显式选择 Tls/TlsCaFile。LOGIN 改变服务端消费者计数，不是纯读取；
 本节会话对照仅使用临时回环服务、虚拟设备及仅有 LOGIN 权限的账号。
-
-Linux 对照通过官方 libupsclient 比较 44 项结果，涵盖两个同时登录的连接、重复地址、
-注销清理、错误密码和新连接状态。明文与默认 TLS 配置相同；另用 moonnut 验证 TLS
-重复业务结果对照。注销计数在一秒内等待收敛，不声称 Goodbye 到达瞬间一定已经清理。
-上述会话对照已由 [CI 42984926159](https://github.com/pangbit/moonnut/actions/runs/42984926159) 验证通过；尚未完整对齐的能力仍列于[验收矩阵](parity-matrix.md)，当前不宣称完整客户端一致。

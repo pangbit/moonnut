@@ -38,7 +38,7 @@ async test "cross-device list row rejected" {
 }
 
 ///|
-async test "invalid UTF-8 is redacted as a protocol error" {
+async test "a reply with only a discarded byte remains an empty protocol error" {
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
   @async.with_timeout(3000, () => {
@@ -58,7 +58,7 @@ async test "invalid UTF-8 is redacted as a protocol error" {
         ignore(client.list_ups())
         false
       } catch {
-        Protocol("invalid UTF-8 response") => true
+        Protocol("empty response") => true
         err => raise err
       }
       assert_true(rejected)

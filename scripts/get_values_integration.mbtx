@@ -1,0 +1,273 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+// Only read replies from disposable loopback listeners; no upsd or credentials.
+struct Case {
+  label : String
+  mode : String
+  query : Array[String]
+  request : String
+  reply : String
+  tokens : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  mode : String
+  query : Array[String]
+  reply : String
+  expected : Array[String]
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        requests.push(tcp.read_until("\n").unwrap())
+        assert_eq(requests[0], case.request)
+        tcp.write(case.reply + "\n")
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+          assert_eq(line, "LOGOUT")
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = if reference {
+        ["127.0.0.1", port, if case.mode == "reply" { "GET" } else { "VALUES" }] +
+        case.query
+      } else {
+        ["127.0.0.1", port, "--plaintext", "--json"] +
+        (if case.mode == "reply" {
+          ["--get-reply"] + case.query
+        } else {
+          [
+            if case.mode == "types" {
+              "--type"
+            } else {
+              "--get-values"
+            },
+            case.query[1],
+            case.query[2],
+          ]
+        })
+      }
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/local/bin:/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn expected(case : Case, reference : Bool) -> @json.Json {
+  let values = if case.mode == "reply" {
+    case.tokens
+  } else {
+    case.tokens[case.query.length():].to_owned()
+  }
+  if reference || case.mode == "reply" {
+    @json.to_json(values)
+  } else {
+    let fields : Map[String, @json.Json] = {
+      "ups": @json.to_json(case.query[1]),
+      "name": @json.to_json(case.query[2]),
+    }
+    fields[if case.mode == "types" { "types" } else { "values" }] = @json.to_json(
+      values,
+    )
+    @json.Json::object(fields)
+  }
+}
+
+///|
+fn verify(
+  case : Case,
+  observation : Observation,
+  reference : Bool,
+) -> Unit raise {
+  assert_eq(observation.exit, 0)
+  assert_eq(observation.stderr, "")
+  assert_eq(@json.parse(observation.stdout), expected(case, reference))
+  // Retain the existing lifecycle distinction instead of normalizing it away.
+  assert_eq(
+    observation.requests,
+    [case.request] + (if reference { ["LOGOUT"] } else { [] }),
+  )
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected QUERY_CLI EVIDENCE_JSON [NUT_REFERENCE]")
+  }
+  let multi = ["VAR", "demo", "ups.status", "OL CHRG", "", "OL", "001.50"]
+  let quoted = ["VAR", "lab UPS", "ups.custom#1", "", "A B", "A B"]
+  let cases : Array[Case] = [
+    {
+      label: "full-multiple",
+      mode: "reply",
+      query: ["VAR", "demo", "ups.status"],
+      request: "GET VAR demo ups.status",
+      reply: "VAR demo ups.status \"OL CHRG\" \"\" OL \"001.50\"",
+      tokens: multi,
+    },
+    {
+      label: "full-echo-case",
+      mode: "reply",
+      query: ["VAR", "demo", "ups.status"],
+      request: "GET VAR demo ups.status",
+      reply: "var DEMO UPS.STATUS OL",
+      tokens: ["var", "DEMO", "UPS.STATUS", "OL"],
+    },
+    {
+      label: "full-type-prefix",
+      mode: "reply",
+      query: ["TYPE", "demo", "battery.charge"],
+      request: "GET TYPE demo battery.charge",
+      reply: "TYPE demo battery.charge",
+      tokens: ["TYPE", "demo", "battery.charge"],
+    },
+    {
+      label: "full-description",
+      mode: "reply",
+      query: ["DESC", "demo", "ups.model"],
+      request: "GET DESC demo ups.model",
+      reply: "DESC demo ups.model \"Desk \\\"A\\\" \\#1 \\\\ UPS\"",
+      tokens: ["DESC", "demo", "ups.model", "Desk \"A\" #1 \\ UPS"],
+    },
+    {
+      label: "full-quoted-query",
+      mode: "reply",
+      query: ["VAR", "lab UPS", "ups.custom#1"],
+      request: "GET VAR \"lab UPS\" ups.custom\\#1",
+      reply: "VAR \"lab UPS\" ups.custom\\#1 \"\" \"A B\" \"A B\"",
+      tokens: quoted,
+    },
+    {
+      label: "values-multiple",
+      mode: "values",
+      query: ["VAR", "demo", "ups.status"],
+      request: "GET VAR demo ups.status",
+      reply: "VAR demo ups.status \"OL CHRG\" \"\" OL \"001.50\"",
+      tokens: multi,
+    },
+    {
+      label: "values-none",
+      mode: "values",
+      query: ["VAR", "demo", "ups.status"],
+      request: "GET VAR demo ups.status",
+      reply: "VAR demo ups.status",
+      tokens: ["VAR", "demo", "ups.status"],
+    },
+    {
+      label: "values-quoted-query",
+      mode: "values",
+      query: ["VAR", "lab UPS", "ups.custom#1"],
+      request: "GET VAR \"lab UPS\" ups.custom\\#1",
+      reply: "VAR \"lab UPS\" ups.custom\\#1 \"\" \"A B\" \"A B\"",
+      tokens: quoted,
+    },
+    {
+      label: "type-tokens",
+      mode: "types",
+      query: ["TYPE", "demo", "ups.model"],
+      request: "GET TYPE demo ups.model",
+      reply: "TYPE demo ups.model RW STRING:32 FUTURE",
+      tokens: ["TYPE", "demo", "ups.model", "RW", "STRING:32", "FUTURE"],
+    },
+    {
+      label: "type-none",
+      mode: "types",
+      query: ["TYPE", "demo", "battery.charge"],
+      request: "GET TYPE demo battery.charge",
+      reply: "TYPE demo battery.charge",
+      tokens: ["TYPE", "demo", "battery.charge"],
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    let moonnut = observe(args[1], case, false)
+    let official = if args.length() == 4 {
+      Some(observe(args[3], case, true))
+    } else {
+      None
+    }
+    results.push({
+      label: case.label,
+      mode: case.mode,
+      query: case.query,
+      reply: case.reply,
+      expected: case.tokens,
+      moonnut,
+      official,
+    })
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "candidate": @json.to_json(args[1]),
+      "profile": "NUT 2.8.4 libupsclient / explicit plaintext loopback",
+      "lifecycle_difference": "Client reads close immediately; reference adapter uses upscli_disconnect with LOGOUT",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  for (case, row) in cases.zip(results) {
+    verify(case, row.moonnut, false)
+    if row.official is Some(observation) {
+      verify(case, observation, true)
+    }
+  }
+  println(
+    "PASS: 10 GET reply/value/type cases; " +
+    (if args.length() == 4 {
+      "direct official libupsclient comparison"
+    } else {
+      "local expectations; official comparison NOT RUN"
+    }),
+  )
+}

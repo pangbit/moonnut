@@ -1,0 +1,341 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  label : String
+  mode : String
+  key : String
+  exchanges : Array[(String, String)]
+  expected : @json.Json
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  case : Case
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        for (request, reply) in case.exchanges {
+          let line = tcp.read_until("\n").unwrap()
+          requests.push(line)
+          assert_eq(line, request)
+          tcp.write(reply)
+        }
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = (if reference {
+          ["127.0.0.1", port, "--device"]
+        } else {
+          [port]
+        }) +
+        [case.mode, case.key]
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  assert_eq(observed.stderr, "")
+  assert_eq(observed.requests, case.exchanges.map(exchange => exchange.0))
+  assert_eq(@json.parse(observed.stdout), case.expected)
+}
+
+///|
+fn member(name : String) -> @json.Json {
+  {
+    "name": @json.to_json(name),
+    "valid": @json.to_json(!name.is_empty()),
+    "bound": true,
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected PROBE EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let lookup = ("GET UPSDESC demo", "UPSDESC demo lookup\n")
+  let var_list = (
+    "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo z ignored\nVAR demo \"\" empty\nVAR demo ups.标签 ignored\nVAR demo z duplicate\nEND LIST VAR demo\n",
+  )
+  let rw_list = (
+    "LIST RW demo", "BEGIN LIST RW demo\nRW demo voltage ignored\nRW demo \"\" empty\nRW demo voltage duplicate\nEND LIST RW demo\n",
+  )
+  let cmd_list = (
+    "LIST CMD demo", "BEGIN LIST CMD demo\nCMD demo test.标签\nCMD demo \"\"\nCMD demo test.one\nCMD demo test.one\nEND LIST CMD demo\n",
+  )
+  let x_var = (
+    "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x ignored\nEND LIST VAR demo\n",
+  )
+  let x_cmd = (
+    "LIST CMD demo", "BEGIN LIST CMD demo\nCMD demo x\nEND LIST CMD demo\n",
+  )
+  let absent : @json.Json = { "name": "", "valid": false, "bound": false }
+  let cases : Array[Case] = [
+    {
+      label: "variables-one-LIST-sorted-unique-empty-and-UTF8",
+      mode: "members-var",
+      key: "",
+      exchanges: [lookup, var_list],
+      expected: [member(""), member("ups.标签"), member("z")],
+    },
+    {
+      label: "writable-variable-objects-without-SET",
+      mode: "members-rw",
+      key: "",
+      exchanges: [lookup, rw_list],
+      expected: [member(""), member("voltage")],
+    },
+    {
+      label: "command-objects-without-INSTCMD",
+      mode: "members-cmd",
+      key: "",
+      exchanges: [lookup, cmd_list],
+      expected: [member(""), member("test.one"), member("test.标签")],
+    },
+    {
+      label: "three-empty-child-collections",
+      mode: "members-empty",
+      key: "",
+      exchanges: [
+        lookup,
+        ("LIST VAR demo", "BEGIN LIST VAR demo\nEND LIST VAR demo\n"),
+        ("LIST RW demo", "BEGIN LIST RW demo\nEND LIST RW demo\n"),
+        ("LIST CMD demo", "BEGIN LIST CMD demo\nEND LIST CMD demo\n"),
+      ],
+      expected: { "variables": [], "writable": [], "commands": [] },
+    },
+    {
+      label: "lookup-read-values-and-both-descriptions-on-same-session",
+      mode: "members-read",
+      key: "",
+      exchanges: [
+        lookup,
+        var_list,
+        cmd_list,
+        ("GET VAR demo ups.标签", "VAR demo ups.标签 OL \"\" OL\n"),
+        (
+          "GET DESC demo ups.标签", "DESC demo ups.标签 \"电源 #1=A\" ignored\n",
+        ),
+        (
+          "GET CMDDESC demo test.标签", "CMDDESC demo test.标签 \"只读命令描述\"\n",
+        ),
+      ],
+      expected: {
+        "variable": member("ups.标签"),
+        "command": member("test.标签"),
+        "value": ["OL", "", "OL"],
+        "variable_description": "电源 #1=A",
+        "command_description": "只读命令描述",
+        "var_valid_after_close": true,
+        "cmd_valid_after_close": true,
+        "parent_closed": true,
+      },
+    },
+    {
+      label: "missing-child-names-and-bindings-only-no-null-parent-read",
+      mode: "members-missing",
+      key: "",
+      exchanges: [lookup, var_list, var_list, cmd_list, cmd_list],
+      expected: {
+        "variable": absent,
+        "command": absent,
+        "missing_vars_equal": true,
+        "missing_cmds_equal": true,
+      },
+    },
+    {
+      label: "equal-device-values-have-distinct-child-parent-identities",
+      mode: "members-identity",
+      key: "",
+      exchanges: [lookup, lookup, x_var, x_var, x_var, x_cmd, x_cmd, x_cmd],
+      expected: {
+        "devices_equal": true,
+        "same_var": true,
+        "different_var": false,
+        "same_cmd": true,
+        "different_cmd": false,
+        "parent_equal": true,
+      },
+    },
+    {
+      label: "bound-empty-names-are-invalid-but-still-delegate-reads",
+      mode: "members-bound-empty",
+      key: "",
+      exchanges: [
+        lookup,
+        var_list,
+        cmd_list,
+        ("GET VAR demo ", "VAR demo  EMPTY\n"),
+        ("GET DESC demo ", "DESC demo  EmptyVariable\n"),
+        ("GET CMDDESC demo ", "CMDDESC demo  EmptyCommand\n"),
+      ],
+      expected: {
+        "variable": member(""),
+        "command": member(""),
+        "value": ["EMPTY"],
+        "variable_description": "EmptyVariable",
+        "command_description": "EmptyCommand",
+        "var_valid_after_close": false,
+        "cmd_valid_after_close": false,
+        "parent_closed": true,
+      },
+    },
+    {
+      label: "child-discovery-semantic-errors-propagate-without-LOGOUT",
+      mode: "members-error",
+      key: "",
+      exchanges: [
+        lookup,
+        (
+          "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x ignored\nERR DATA-STALE\n",
+        ),
+        x_var,
+        ("GET VAR demo x", "VAR demo x AFTER\n"),
+        ("LIST CMD demo", "begin LIST CMD demo\n"),
+        x_cmd,
+        ("GET CMDDESC demo x", "CMDDESC demo x AfterError\n"),
+      ],
+      expected: {
+        "variable_error": "DATA-STALE",
+        "connected_after_var_error": true,
+        "value": ["AFTER"],
+        "command_error": "Invalid response",
+        "connected_after_cmd_error": true,
+        "description": "AfterError",
+      },
+    },
+    {
+      label: "has-variable-and-command-use-local-case-sensitive-key",
+      mode: "has-members",
+      key: "UPS.标签\n",
+      exchanges: [var_list, cmd_list],
+      expected: { "variable": false, "command": false },
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      case,
+      moonnut: observe(args[1], case, false),
+      official: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  let after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "read-only Variable/Command objects: discovery, parent identity, names/validity and existing getter delegates; no null-parent reference reads or control methods",
+      "profile": "plaintext loopback; cleared child environment; Mac without reference is local expectations only; normalized API errors, not CLI text",
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  for result in results {
+    if result.official is Some(observed) {
+      verify(result.case, observed)
+    }
+  }
+  println(
+    if args.length() == 4 {
+      "Reference: 10 direct public child-object observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for result in results {
+    verify(result.case, result.moonnut)
+  }
+  println("PASS: 10 read-only C++ child-object cases with exact request traces")
+}

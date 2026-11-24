@@ -1,0 +1,289 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct Case {
+  label : String
+  kind : String
+  ups : String
+  name : String
+  request : String
+  reply : String
+  description : String
+  error : String?
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  request : String
+  reply : String
+  expected : String
+  error : String?
+  moonnut : Observation
+  official_cpp : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        requests.push(tcp.read_until("\n").unwrap())
+        assert_eq(requests[0], case.request)
+        tcp.write(case.reply + "\n")
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+        }
+      })
+      let options = match (case.kind, reference) {
+        ("UPS", true) => ["--ups-desc", case.ups]
+        ("UPS", false) => ["--ups-desc-cpp", case.ups]
+        ("VAR", true) => ["--var-desc", case.ups, case.name]
+        ("VAR", false) => ["--desc-cpp", case.ups, case.name]
+        ("CMD", true) => ["--cmd-desc", case.ups, case.name]
+        ("CMD", false) => ["--cmd-desc-cpp", case.ups, case.name]
+        _ => fail("unknown description case")
+      }
+      let args = ["127.0.0.1", server.addr.port().to_string()] +
+        (if reference { [] } else { ["--plaintext", "--json"] }) +
+        options
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation, reference : Bool) -> Unit raise {
+  assert_eq(observed.requests, [case.request])
+  if case.error is Some(message) {
+    assert_eq(observed.exit, 1)
+    if reference {
+      assert_eq(observed.stdout, "")
+      assert_eq(observed.stderr, "Error: " + message + "\n")
+    } else {
+      assert_eq(
+        observed.stdout,
+        "Query failed. Check TLS trust, access and server availability.\n",
+      )
+      assert_eq(observed.stderr, "")
+    }
+  } else {
+    assert_eq(observed.exit, 0)
+    assert_eq(observed.stderr, "")
+    assert_eq(@json.parse(observed.stdout), @json.to_json(case.description))
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected QUERY_CLI EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let candidate_digest = digest(args[1])
+  let reference_digest = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let cases : Array[Case] = [
+    {
+      label: "UPS-utf8-hash-equals-tab",
+      kind: "UPS",
+      ups: "demo",
+      name: "",
+      request: "GET UPSDESC demo",
+      reply: "UPSDESC demo \"机房 #1=A\tB\"",
+      description: "机房 #1=A\tB",
+      error: None,
+    },
+    {
+      label: "UPS-empty-first-with-extra-value",
+      kind: "UPS",
+      ups: "demo",
+      name: "",
+      request: "GET UPSDESC demo",
+      reply: "UPSDESC demo \"\" ignored",
+      description: "",
+      error: None,
+    },
+    {
+      label: "UPS-complete-server-error",
+      kind: "UPS",
+      ups: "missing",
+      name: "",
+      request: "GET UPSDESC missing",
+      reply: "ERR UNKNOWN-UPS",
+      description: "",
+      error: Some("UNKNOWN-UPS"),
+    },
+    {
+      label: "VAR-utf8-quote-backslash-description",
+      kind: "VAR",
+      ups: "demo",
+      name: "ups.model",
+      request: "GET DESC demo ups.model",
+      reply: "DESC demo ups.model \"Model \\\"A\\\" \\\\ 电源\"",
+      description: "Model \"A\" \\ 电源",
+      error: None,
+    },
+    {
+      label: "VAR-first-of-multiple-values",
+      kind: "VAR",
+      ups: "demo",
+      name: "ups.model",
+      request: "GET DESC demo ups.model",
+      reply: "DESC demo ups.model \"first #1=A\" second",
+      description: "first #1=A",
+      error: None,
+    },
+    {
+      label: "VAR-raw-quoted-and-utf8-identifiers",
+      kind: "VAR",
+      ups: "\"lab UPS\"",
+      name: "ups.标签#1",
+      request: "GET DESC \"lab UPS\" ups.标签#1",
+      reply: "DESC \"lab UPS\" ups.标签#1 \"标签 #1\"",
+      description: "标签 #1",
+      error: None,
+    },
+    {
+      label: "CMD-utf8-description",
+      kind: "CMD",
+      ups: "demo",
+      name: "test.battery.start",
+      request: "GET CMDDESC demo test.battery.start",
+      reply: "CMDDESC demo test.battery.start \"开始 #1=测试\"",
+      description: "开始 #1=测试",
+      error: None,
+    },
+    {
+      label: "CMD-empty-first-with-extra-value",
+      kind: "CMD",
+      ups: "demo",
+      name: "test.battery.start",
+      request: "GET CMDDESC demo test.battery.start",
+      reply: "CMDDESC demo test.battery.start \"\" ignored",
+      description: "",
+      error: None,
+    },
+    {
+      label: "CMD-raw-identifiers-and-quoted-description",
+      kind: "CMD",
+      ups: "\"lab UPS\"",
+      name: "test.电池#1",
+      request: "GET CMDDESC \"lab UPS\" test.电池#1",
+      reply: "CMDDESC \"lab UPS\" test.电池#1 \"Test \\\"battery\\\" \\\\ one\"",
+      description: "Test \"battery\" \\ one",
+      error: None,
+    },
+    {
+      label: "UPS-empty-name-omits-parameter-space",
+      kind: "UPS",
+      ups: "",
+      name: "",
+      request: "GET UPSDESC",
+      reply: "UPSDESC \"Unavailable\"",
+      description: "Unavailable",
+      error: None,
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      label: case.label,
+      request: case.request,
+      reply: case.reply,
+      expected: case.description,
+      error: case.error,
+      moonnut: observe(args[1], case, false),
+      official_cpp: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(candidate_digest),
+      "reference_cpp": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_cpp_sha256_before_run": @json.to_json(reference_digest),
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "three explicit C++ first-value description getters; UTF-8 normal replies and a canonical ERR; no TYPE getter claimed",
+      "profile": "plaintext loopback; no credentials, devices or control requests; Mac without reference is local expectations only",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  for (case, result) in cases.zip(results) {
+    verify(case, result.moonnut, false)
+    if result.official_cpp is Some(official) {
+      verify(case, official, true)
+    }
+  }
+  println(
+    "PASS: 10 C++ description cases; " +
+    (if args.length() == 4 {
+      "direct fixed C++ public-getter comparison"
+    } else {
+      "local expectations; official NOT RUN"
+    }),
+  )
+}

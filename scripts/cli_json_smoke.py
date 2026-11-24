@@ -54,24 +54,25 @@ def run_case(command, response, args, expected=None, *, success=True):
 def main():
     assert BINARY.is_file(), "run moon build --target native first"
     description = 'Desk "A"\t#3\\电源'
+    expected_description = 'Desk "A"#3\\'
     encoded = description.replace("\\", "\\\\").replace('"', '\\"').replace("#", "\\#")
     run_case(b"LIST UPS\n", f'BEGIN LIST UPS\nUPS demo "{encoded}"\nEND LIST UPS\n', [],
-             [{"name": "demo", "description": description}])
+             [{"name": "demo", "description": expected_description}])
     run_case(b'LIST VAR "demo"\n',
              'BEGIN LIST VAR demo\nVAR demo ups.status "OL CHRG"\nVAR demo battery.charge "100"\nEND LIST VAR demo\n',
              ["--vars", "demo"], [{"name": "ups.status", "value": "OL CHRG"},
                                      {"name": "battery.charge", "value": "100"}])
-    run_case(b'GET VAR "demo" "ups.status"\n', 'VAR demo ups.status "OL CHRG"\n',
+    run_case(b'GET VAR demo ups.status\n', 'VAR demo ups.status "OL CHRG"\n',
              ["--get", "demo", "ups.status"], {"ups": "demo", "name": "ups.status", "value": "OL CHRG"})
-    run_case(b'GET UPSDESC "demo"\n', f'UPSDESC demo "{encoded}"\n',
-             ["--ups-desc", "demo"], {"ups": "demo", "description": description})
-    run_case(b'GET DESC "demo" "ups.status"\n', 'DESC demo ups.status "UPS status"\n',
+    run_case(b'GET UPSDESC demo\n', f'UPSDESC demo "{encoded}"\n',
+             ["--ups-desc", "demo"], {"ups": "demo", "description": expected_description})
+    run_case(b'GET DESC demo ups.status\n', 'DESC demo ups.status "UPS status"\n',
              ["--desc", "demo", "ups.status"],
              {"ups": "demo", "name": "ups.status", "description": "UPS status"})
-    run_case(b'GET TYPE "demo" "ups.model"\n', 'TYPE demo ups.model RW STRING:32\n',
+    run_case(b'GET TYPE demo ups.model\n', 'TYPE demo ups.model RW STRING:32\n',
              ["--type", "demo", "ups.model"],
              {"ups": "demo", "name": "ups.model", "types": ["RW", "STRING:32"]})
-    run_case(b'GET TYPE "demo" "battery.charge"\n', 'TYPE demo battery.charge\n',
+    run_case(b'GET TYPE demo battery.charge\n', 'TYPE demo battery.charge\n',
              ["--type", "demo", "battery.charge"],
              {"ups": "demo", "name": "battery.charge", "types": []})
     run_case(b'LIST RW "demo"\n',
@@ -86,12 +87,12 @@ def main():
              {"ups": "demo", "name": "input.transfer.low", "ranges": [{"min": "90", "max": "100"}, {"min": "102", "max": "105"}]})
     run_case(b'LIST CMD "demo"\n', 'BEGIN LIST CMD demo\nCMD demo load.off\nEND LIST CMD demo\n',
              ["--commands", "demo"], ["load.off"])
-    run_case(b'GET CMDDESC "demo" "load.off"\n', 'CMDDESC demo load.off "Turn off the load immediately"\n',
+    run_case(b'GET CMDDESC demo load.off\n', 'CMDDESC demo load.off "Turn off the load immediately"\n',
              ["--cmd-desc", "demo", "load.off"],
              {"ups": "demo", "command": "load.off", "description": "Turn off the load immediately"})
     run_case(b"LIST UPS\n", "BEGIN LIST UPS\nEND LIST UPS\n", [], [])
     run_case(b"LIST UPS\n", "ERR ACCESS-DENIED\n", [], success=False)
-    run_case(b'GET NUMLOGINS "demo"\n', 'NUMLOGINS demo 0\n',
+    run_case(b'GET NUMLOGINS demo\n', 'NUMLOGINS demo 0\n',
              ["--num-logins", "demo"], {"ups": "demo", "num_logins": 0})
     run_case(b'LIST CLIENT "demo"\n',
              'BEGIN LIST CLIENT demo\nCLIENT demo ::1\nCLIENT demo ::1\nEND LIST CLIENT demo\n',

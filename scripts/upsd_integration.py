@@ -311,7 +311,7 @@ def main():
                     raise RuntimeError("NUT synthetic devices did not become ready: " +
                                        result.stdout + result.stderr)
 
-                compare_query_cli(upsc, port, env, password, args.evidence_dir)
+                compare_query_cli(upsc, port, env, password, args.evidence_dir, tls_backend=backend)
 
                 def query(*args):
                     result = run([str(BINARY), "127.0.0.1", str(port), "--plaintext", *args], env)
@@ -472,18 +472,21 @@ def main():
                         "OFF", "NUMLOGINS demo 0", "OK", "OK", "OK", "ON", "ERR ACCESS-DENIED", "VALUE OL CHRG", "OK Goodbye",
                     ]
                     session_env = dict(env, MOONNUT_USERNAME="session-fixture", MOONNUT_PASSWORD=password)
-                    for profile in ("plaintext", "trytls", "verified"):
+                    # The verified run changes only moonnut's transport policy.
+                    # The C adapter remains TRYSSL; both adapters use explicit
+                    # LOGOUT/reply exchanges, not the new disconnect path.
+                    for profile in ("plaintext", "trytls", "moonnut-verified-vs-reference-trytls"):
                         test_env = dict(session_env)
                         if profile == "plaintext":
                             test_env["MOONNUT_SESSION_PLAINTEXT"] = "1"
                         official = run([str(args.session_reference), str(port)], test_env)
-                        if profile == "verified":
+                        if profile == "moonnut-verified-vs-reference-trytls":
                             test_env["MOONNUT_CA"] = str(cert)
                         actual = run([str(session_binary), str(port)], test_env)
                         assert official.returncode == actual.returncode == 0, (official.stdout, official.stderr, actual.stdout, actual.stderr)
                         assert official.stdout.splitlines() == actual.stdout.splitlines() == expected_session, (profile, official.stdout, actual.stdout)
                         assert json.loads(query("--num-logins", "demo", "--json"))["num_logins"] == 0
-                        print(f"PASS: persistent session {profile}: {len(expected_session)} outcomes match libupsclient (credential precedence, tracking, two LOGIN clients, duplicate addresses, LOGOUT cleanup, wrong password)")
+                        print(f"PASS: persistent session {profile}: {len(expected_session)} business outcomes match libupsclient (credentials, tracking, LOGIN, explicit LOGOUT/count cleanup; not disconnect or certificate-policy parity)")
                 else:
                     print("Persistent session differential: not run (provide --session-reference)")
                 print("Synthetic device only: status=OL CHRG, charge=100%, runtime=600s")

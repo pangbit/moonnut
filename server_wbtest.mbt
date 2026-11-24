@@ -29,7 +29,7 @@ async test "server information preserves raw text and protocol errors" {
 
 ///|
 async test "login counts and client addresses are read without LOGIN" {
-  fixture("NUMLOGINS lab 2\n", expected="GET NUMLOGINS \"lab\"\n", client => {
+  fixture("NUMLOGINS lab 2\n", expected="GET NUMLOGINS lab\n", client => {
     assert_eq(client.get_num_logins("lab"), 2)
   })
   fixture(
@@ -40,20 +40,16 @@ async test "login counts and client addresses are read without LOGIN" {
     },
   )
   for value in ["-1", "2147483648", "2x", "\"\""] {
-    fixture(
-      "NUMLOGINS lab " + value + "\n",
-      expected="GET NUMLOGINS \"lab\"\n",
-      client => {
-        let rejected = try {
-          ignore(client.get_num_logins("lab"))
-          false
-        } catch {
-          Protocol(_) => true
-          err => raise err
-        }
-        assert_true(rejected)
-      },
-    )
+    fixture("NUMLOGINS lab " + value + "\n", expected="GET NUMLOGINS lab\n", client => {
+      let rejected = try {
+        ignore(client.get_num_logins("lab"))
+        false
+      } catch {
+        Protocol(_) => true
+        err => raise err
+      }
+      assert_true(rejected)
+    })
   }
 }
 
@@ -61,7 +57,7 @@ async test "login counts and client addresses are read without LOGIN" {
 async test "echoed query tokens follow libupsclient ASCII case matching" {
   fixture(
     "VAR unused server.version \"2.8.4\"\n",
-    expected="GET VAR \"unused\" \"SERVER.VERSION\"\n",
+    expected="GET VAR unused SERVER.VERSION\n",
     client => assert_eq(client.get_var("unused", "SERVER.VERSION"), "2.8.4"),
   )
   fixture(
@@ -117,4 +113,63 @@ async test "read timeout restarts for each transport read without an overall dea
     }
     assert_true(expired)
   })
+}
+
+///|
+async test "C++ client addresses group by UPS and omit empty groups" {
+  session_fixture(
+    [
+      (
+        "LIST UPS", "BEGIN LIST UPS\nUPS spare\nUPS rack\nUPS desk\nUPS rack\nEND LIST UPS",
+      ),
+      ("LIST CLIENT desk", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk"),
+      (
+        "LIST CLIENT rack", "BEGIN LIST CLIENT rack\nCLIENT rack 2001:db8::1\nCLIENT rack 192.0.2.1\nCLIENT rack 2001:db8::1\nEND LIST CLIENT rack",
+      ),
+      (
+        "LIST CLIENT spare", "BEGIN LIST CLIENT spare\nCLIENT spare 192.0.2.7\nEND LIST CLIENT spare",
+      ),
+      ("VER", "fixture-version"),
+    ],
+    session => {
+      let clients = session.list_device_clients_cpp()
+      assert_eq(clients.length(), 2)
+      assert_eq(clients["rack"], ["192.0.2.1", "2001:db8::1"])
+      assert_eq(clients["spare"], ["192.0.2.7"])
+      assert_eq(session.get_server_version(), "fixture-version")
+    },
+  )
+}
+
+///|
+async test "C++ client addresses handle empty discovery and single-UPS lookup" {
+  fixture("BEGIN LIST UPS\nEND LIST UPS\n", client => {
+    assert_true(client.list_device_clients_cpp().is_empty())
+  })
+  fixture(
+    "BEGIN LIST CLIENT rack\nCLIENT rack 192.0.2.8\nCLIENT rack 192.0.2.8\nEND LIST CLIENT rack\n",
+    expected="LIST CLIENT rack\n",
+    client => assert_eq(client.get_device_clients_cpp("rack"), ["192.0.2.8"]),
+  )
+}
+
+///|
+async test "C++ client addresses propagate a per-UPS error and allow another query" {
+  session_fixture(
+    [
+      ("LIST UPS", "BEGIN LIST UPS\nUPS a\nUPS b\nUPS c\nEND LIST UPS"),
+      (
+        "LIST CLIENT a", "BEGIN LIST CLIENT a\nCLIENT a 192.0.2.1\nEND LIST CLIENT a",
+      ),
+      ("LIST CLIENT b", "ERR UNKNOWN-UPS"),
+      ("VER", "fixture-version"),
+    ],
+    session => {
+      expect_session_error(
+        () => ignore(session.list_device_clients_cpp()),
+        "UNKNOWN-UPS",
+      )
+      assert_eq(session.get_server_version(), "fixture-version")
+    },
+  )
 }

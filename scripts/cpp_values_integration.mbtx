@@ -1,0 +1,265 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct Case {
+  label : String
+  ups : String
+  name : String
+  reply : String
+  values : Array[String]
+  error : String?
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  reply : String
+  expected : Array[String]
+  error : String?
+  moonnut : Observation
+  official_cpp : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        requests.push(tcp.read_until("\n").unwrap())
+        assert_eq(requests[0], "GET VAR " + case.ups + " " + case.name)
+        tcp.write(case.reply + "\n")
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+        }
+      })
+      let args = ["127.0.0.1", server.addr.port().to_string()] +
+        (if reference {
+          ["--values"]
+        } else {
+          ["--plaintext", "--json", "--get-values-cpp"]
+        }) +
+        [case.ups, case.name]
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(
+  case : Case,
+  observation : Observation,
+  reference : Bool,
+) -> Unit raise {
+  assert_eq(observation.requests, ["GET VAR " + case.ups + " " + case.name])
+  if case.error is Some(message) {
+    assert_eq(observation.exit, 1)
+    if reference {
+      assert_eq(observation.stdout, "")
+      assert_eq(observation.stderr, "Error: " + message + "\n")
+    } else {
+      // An extra example, not an official C++ error-text CLI.
+      assert_eq(
+        observation.stdout,
+        "Query failed. Check TLS trust, access and server availability.\n",
+      )
+      assert_eq(observation.stderr, "")
+    }
+  } else {
+    assert_eq(observation.exit, 0)
+    assert_eq(observation.stderr, "")
+    assert_eq(@json.parse(observation.stdout), @json.to_json(case.values))
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected QUERY_CLI EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let candidate_digest = digest(args[1])
+  let reference_digest = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let cases : Array[Case] = [
+    {
+      label: "utf8-hash-equals-and-tab",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model \"电源 #1=A\" A=B A#B A\tB",
+      values: ["电源 #1=A", "A=B", "A#B", "A\tB"],
+      error: None,
+    },
+    {
+      label: "quote-backslash-and-space-escapes",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model \"Desk \\\"A\\\" \\\\ UPS\" A\\ B",
+      values: ["Desk \"A\" \\ UPS", "A B"],
+      error: None,
+    },
+    {
+      label: "empty-duplicate-and-numeric-values",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model \"\" OL OL 001.50",
+      values: ["", "OL", "OL", "001.50"],
+      error: None,
+    },
+    {
+      label: "raw-prefix-and-quote-adjacency",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.modelA\"BC\"D \"\" \"\"",
+      values: ["A", "BC", "D", "", ""],
+      error: None,
+    },
+    {
+      label: "reference-quoted-space-escape-addition",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model \"X\\ Y\"",
+      values: ["X|Y"],
+      error: None,
+    },
+    {
+      label: "raw-quoted-and-utf8-identifiers",
+      ups: "\"lab UPS\"",
+      name: "ups.标签#1",
+      reply: "VAR \"lab UPS\" ups.标签#1 \"é电源\" \"\"",
+      values: ["é电源", ""],
+      error: None,
+    },
+    {
+      label: "prefix-only-empty-vector",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model",
+      values: [],
+      error: None,
+    },
+    {
+      label: "carriage-return-is-value-data",
+      ups: "demo",
+      name: "ups.model",
+      reply: "VAR demo ups.model OL\r",
+      values: ["OL\r"],
+      error: None,
+    },
+    {
+      label: "case-sensitive-prefix-failure",
+      ups: "demo",
+      name: "ups.model",
+      reply: "var demo ups.model OL",
+      values: [],
+      error: Some("Invalid response"),
+    },
+    {
+      label: "canonical-server-error",
+      ups: "demo",
+      name: "ups.model",
+      reply: "ERR VAR-NOT-SUPPORTED",
+      values: [],
+      error: Some("VAR-NOT-SUPPORTED"),
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      label: case.label,
+      reply: case.reply,
+      expected: case.values,
+      error: case.error,
+      moonnut: observe(args[1], case, false),
+      official_cpp: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(candidate_digest),
+      "reference_cpp": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_cpp_sha256_before_run": @json.to_json(reference_digest),
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "explicit single-variable C++ GET; canonical ERR and raw prefix checks; existing transport/cleanup; not full C++ client parity",
+      "profile": "plaintext loopback; no credentials or devices; Mac without reference is local expectations only",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  for (case, result) in cases.zip(results) {
+    verify(case, result.moonnut, false)
+    if result.official_cpp is Some(official) {
+      verify(case, official, true)
+    }
+  }
+  println(
+    "PASS: 10 C++ variable GET cases; " +
+    (if args.length() == 4 {
+      "direct fixed C++ comparison"
+    } else {
+      "local expectations; official NOT RUN"
+    }),
+  )
+}

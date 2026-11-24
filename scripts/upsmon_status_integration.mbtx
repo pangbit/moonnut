@@ -1,0 +1,421 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+}
+----
+
+///|
+#derive(ToJson)
+struct Poll {
+  status : String
+  alarm : String?
+  buzzword : String
+  buzzword_x : String
+  delay : Int32
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  name : String
+  target : String
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+  messages : Array[String]
+  running : Bool
+  steps : Array[Poll]
+}
+
+///|
+fn poll(
+  status : String,
+  alarm~ : String? = None,
+  buzzword~ : String = "",
+  buzzword_x~ : String = "",
+  delay~ : Int32 = 0,
+) -> Poll {
+  { status, alarm, buzzword, buzzword_x, delay, }
+}
+
+///|
+fn steps_for(name : String) -> Array[Poll] {
+  match name {
+    "extended" =>
+      [
+        poll(
+          "ob cal off bypass eco alarm over trim boost rb",
+          alarm=Some("first alarm"),
+        ),
+        poll("OL CHRG"),
+        poll("ALARM", alarm=Some("second")),
+        poll("ALARM", alarm=Some("second")),
+        poll("ALARM", alarm=Some("changed")),
+        poll("OL"),
+        poll("OL ALARM"),
+        poll("OL ALARM"),
+        poll("OL"),
+      ]
+    "fsd-notification" => [poll("OL fsd"), poll("OL")]
+    "replacement-battery" =>
+      [poll("OL RB"), poll("OL RB", delay=2200), poll("OL RB")]
+    "buzzwords" =>
+      [
+        poll("OL"),
+        poll("OL", buzzword="VENDOR:NORMAL"),
+        poll("OL", buzzword="VENDOR:NORMAL"),
+        poll("OL", buzzword=":ECO:ESS:HE:SMART"),
+        poll("OL", buzzword_x="vendor:HE"),
+        poll("OL", buzzword="VENDOR:ECO"),
+        poll("OL"),
+      ]
+    "unknown-and-empty" =>
+      [
+        poll("OL"),
+        poll(""),
+        poll("OL"),
+        poll("OL CuStOm CHRG"),
+        poll("ol chrg dischrg hb"),
+        poll("OL CuStOm other"),
+        poll("OL other CuStOm"),
+        poll("OL"),
+      ]
+    _ => abort("unknown scenario")
+  }
+}
+
+///|
+fn message(target : String, suffix : String) -> String {
+  "UPS " + target + suffix
+}
+
+///|
+fn expected_messages(name : String, target : String) -> Array[String] {
+  match name {
+    "extended" =>
+      [
+        message(target, " on battery"),
+        message(target, ": calibration in progress"),
+        message(target, ": administratively OFF or asleep"),
+        message(target, ": on bypass (powered, not protecting)"),
+        message(target, ": in ECO mode (as defined by vendor)"),
+        message(target, ": one or more active alarms: [first alarm]"),
+        message(target, ": overloaded"),
+        message(target, ": trimming incoming voltage"),
+        message(target, ": boosting incoming voltage"),
+        message(target, " battery needs to be replaced"),
+        message(target, ": calibration finished"),
+        message(target, ": no longer administratively OFF or asleep"),
+        message(target, ": no longer on bypass"),
+        message(target, " is no longer in an alarm state (no active alarms)"),
+        message(target, ": no longer overloaded"),
+        message(target, ": no longer trimming incoming voltage"),
+        message(target, ": no longer boosting incoming voltage"),
+        message(target, ": no longer in ECO mode"),
+        message(target, " on line power"),
+        message(target, ": one or more active alarms: [second]"),
+        message(target, ": one or more active alarms: [changed]"),
+        message(target, " is no longer in an alarm state (no active alarms)"),
+        message(target, ": one or more active alarms: [n/a]"),
+        message(target, " is no longer in an alarm state (no active alarms)"),
+      ]
+    "fsd-notification" => [message(target, ": forced shutdown in progress")]
+    "replacement-battery" =>
+      [
+        message(target, " battery needs to be replaced"),
+        message(target, " battery needs to be replaced"),
+      ]
+    "buzzwords" =>
+      [
+        message(target, ": in ECO mode (as defined by vendor)"),
+        message(target, ": no longer in ECO mode"),
+        message(target, ": in ECO mode (as defined by vendor)"),
+        message(target, ": no longer in ECO mode"),
+      ]
+    "unknown-and-empty" =>
+      [
+        "Communications with UPS " + target + " lost",
+        "Communications with UPS " + target + " established",
+        message(
+          target, ": has at least one unclassified status token: [CuStOm]",
+        ),
+        message(target, " has no unclassified status tokens anymore"),
+        message(
+          target, ": has at least one unclassified status token: [CuStOm other]",
+        ),
+        message(target, " has no unclassified status tokens anymore"),
+      ]
+    _ => abort("unknown scenario")
+  }
+}
+
+///|
+fn has_alarm(status : String) -> Bool {
+  status.split(" ").any(token => token.equal_ignore_ascii_case("ALARM"))
+}
+
+///|
+async fn expect_request(
+  tcp : @socket.Tcp,
+  expected : String,
+  requests : Array[String],
+) -> Unit {
+  let line = tcp.read_until("\n").unwrap()
+  requests.push(line)
+  assert_eq(line, expected)
+}
+
+///|
+async fn reply_poll(
+  tcp : @socket.Tcp,
+  step : Poll,
+  requests : Array[String],
+) -> Unit {
+  expect_request(tcp, "GET VAR demo ups.status", requests)
+  if step.delay > 0 {
+    @async.sleep(step.delay)
+  }
+  tcp.write("VAR demo ups.status \"" + step.status + "\"\n")
+  expect_request(tcp, "GET VAR demo ups.mode.buzzwords", requests)
+  tcp.write("VAR demo ups.mode.buzzwords \"" + step.buzzword + "\"\n")
+  expect_request(tcp, "GET VAR demo experimental.ups.mode.buzzwords", requests)
+  tcp.write(
+    "VAR demo experimental.ups.mode.buzzwords \"" + step.buzzword_x + "\"\n",
+  )
+  if has_alarm(step.status) {
+    expect_request(tcp, "GET VAR demo ups.alarm", requests)
+    match step.alarm {
+      Some(value) => tcp.write("VAR demo ups.alarm \"" + value + "\"\n")
+      None => tcp.write("ERR VAR-NOT-SUPPORTED\n")
+    }
+  }
+}
+
+///|
+async fn serve(
+  server : @socket.TcpServer,
+  steps : Array[Poll],
+  requests : Array[String],
+  finished : Ref[Bool],
+  cancelled : Ref[Bool],
+) -> Unit {
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  expect_request(tcp, "STARTTLS", requests)
+  tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+  expect_request(tcp, "USERNAME fixture-user", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "PASSWORD fixture-pass", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "LOGIN demo", requests)
+  tcp.write("OK\n")
+  for step in steps {
+    reply_poll(tcp, step, requests)
+  }
+  @async.sleep(20)
+  finished.val = true
+  while !cancelled.val {
+    @async.sleep(1)
+  }
+}
+
+///|
+fn config_text(target : String, notifier : String) -> String {
+  let kinds = [
+    "ONLINE", "ONBATT", "LOWBATT", "COMMOK", "COMMBAD", "NOCOMM", "OTHER", "NOTOTHER",
+    "FSD", "REPLBATT", "CAL", "NOTCAL", "OFF", "NOTOFF", "BYPASS", "NOTBYPASS", "ECO",
+    "NOTECO", "ALARM", "NOTALARM", "OVER", "NOTOVER", "TRIM", "NOTTRIM", "BOOST",
+    "NOTBOOST",
+  ]
+  "MONITOR " +
+  target +
+  " 1 fixture-user fixture-pass secondary\n" +
+  "MINSUPPLIES 1\nPOLLFREQ 0\nPOLLFREQALERT 0\nDEADTIME 15\nNOCOMMWARNTIME 1\nRBWARNTIME 1\n" +
+  "NOTIFYCMD " +
+  notifier +
+  "\n" +
+  kinds.map(kind => "NOTIFYFLAG " + kind + " EXEC\n").join("")
+}
+
+///|
+async fn observe(
+  name : String,
+  program : String,
+  notifier : String,
+  reference : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upsmon-status-")
+  defer @fs.rmdir(dir, recursive=true)
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let port = reservation.addr.port()
+  reservation.close()
+  let target = "demo@127.0.0.1:" + port.to_string()
+  let config = dir + "/upsmon.conf"
+  let messages = dir + "/messages.txt"
+  let stdout_path = dir + "/stdout.txt"
+  let stderr_path = dir + "/stderr.txt"
+  @fs.write_file(config, config_text(target, notifier))
+  @fs.write_file(messages, "")
+  let stdout = @process.redirect_to_file(stdout_path)
+  let stderr = @process.redirect_to_file(stderr_path)
+  let args = if reference {
+    ["-p", "-f", config, "-F"]
+  } else {
+    ["-f", config, "-F"]
+  }
+  let finished : Ref[Bool] = { val: false, }
+  let cancelled : Ref[Bool] = { val: false, }
+  let requests : Array[String] = []
+  let steps = steps_for(name)
+  let (exit, running) = @async.with_timeout(15000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let server = @socket.TcpServer(
+          @socket.Addr::parse("127.0.0.1:" + port.to_string()),
+        )
+        defer server.close()
+        serve(server, steps, requests, finished, cancelled)
+      })
+      let process = @process.spawn(
+        group,
+        program,
+        args,
+        inherit_env=false,
+        extra_env={
+          "PATH": "/usr/bin:/bin",
+          "LC_ALL": "C",
+          "MOONNUT_NOTIFY_OUTPUT": messages,
+        },
+        stdout~,
+        stderr~,
+        cancel_handler=@process.hard_cancel(),
+      )
+      while !finished.val {
+        @async.sleep(10)
+      }
+      let running = process.try_wait() is None
+      process.cancel()
+      let exit = process.wait()
+      cancelled.val = true
+      let expected_count = expected_messages(name, target).length()
+      let mut waited = 0
+      while waited < 5000 {
+        let count = @fs.read_file(messages)
+          .text()
+          .split("\n")
+          .filter(line => !line.is_empty())
+          .to_array()
+          .length()
+        if count >= expected_count {
+          @async.sleep(100)
+          break
+        }
+        @async.sleep(20)
+        waited += 20
+      }
+      (exit, running)
+    })
+  })
+  stdout.close()
+  stderr.close()
+  {
+    name,
+    target,
+    args,
+    exit,
+    stdout: @fs.read_file(stdout_path).text(),
+    stderr: @fs.read_file(stderr_path).text(),
+    requests,
+    messages: @fs.read_file(messages)
+    .text()
+    .split("\n")
+    .filter(line => !line.is_empty())
+    .map(line => line.to_owned())
+    .to_array(),
+    running,
+    steps,
+  }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  assert_true(observed.running)
+  let required = [
+    "STARTTLS", "USERNAME fixture-user", "PASSWORD fixture-pass", "LOGIN demo",
+  ]
+  for step in observed.steps {
+    required.push("GET VAR demo ups.status")
+    required.push("GET VAR demo ups.mode.buzzwords")
+    required.push("GET VAR demo experimental.ups.mode.buzzwords")
+    if has_alarm(step.status) {
+      required.push("GET VAR demo ups.alarm")
+    }
+  }
+  let optional = ["GET VAR demo ups.status"]
+  assert_true(
+    observed.requests == required || observed.requests == required + optional,
+  )
+  let actual = observed.messages.copy()
+  actual.sort()
+  let expected = expected_messages(observed.name, observed.target)
+  expected.sort()
+  if actual != expected {
+    println(observed.stderr)
+  }
+  assert_eq(actual, expected)
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+  println("PASS: " + observed.name)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 4 || args.length() == 5 else {
+    fail("expected UPSMON NOTIFY_PROBE EVIDENCE_JSON [OFFICIAL_UPSMON]")
+  }
+  let compared_names = [
+    "extended", "replacement-battery", "buzzwords", "unknown-and-empty",
+  ]
+  let local_names = compared_names.copy()
+  local_names.push("fsd-notification")
+  let candidate : Array[Observation] = []
+  for name in local_names {
+    let observed = observe(name, args[1], args[2], false)
+    verify(observed, false)
+    candidate.push(observed)
+  }
+  let official : Array[Observation] = []
+  if args.length() == 5 {
+    for name in compared_names {
+      let observed = observe(name, args[4], args[2], true)
+      verify(observed, true)
+      official.push(observed)
+    }
+  }
+  @fs.write_file(
+    args[3],
+    @json.Json::object({
+      "scope": "secondary extended status and recovery notifications, alarm reads and failures, replacement-battery interval, ECO buzzwords, empty status, ignored and unclassified tokens; FSD notification is local-only because official recalc enters shutdown handling; no primary, critical evaluation, shutdown request, WALL or syslog",
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 5 {
+      "PASS: 9 upsmon status observations match selected requests and notifications; official FSD NOT RUN"
+    } else {
+      "PASS: 5 upsmon status local observations; official NOT RUN"
+    },
+  )
+}

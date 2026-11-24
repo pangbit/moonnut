@@ -57,33 +57,6 @@ Illustrative range result, not a real UPS reading:
 Use the documented read-only `upsrw -l` and `upscmd -l` modes for comparison,
 never `upsrw -s` or an `upscmd` command argument.
 
-### Verification boundary
-
-The standard development checks include strict row shapes, wrong identifiers and
-boundaries, fragmented UTF-8/CRLF, quoted and empty options, decimal string
-endpoints, multiple ranges, empty lists, errors, EOF and resource bounds. The CLI
-JSON smoke covers all eleven query operations.
-
-`scripts/upsd_integration.py` runs actual `upsd` with a disposable `dummy-ups`
-virtual UPS, compares RW variables with official `upsrw -l`, and command names
-and descriptions with official `upscmd -l`. Since dummy-ups does not advertise
-ENUM/RANGE metadata, a second **synthetic Unix-socket driver state fixture** feeds
-actual upsd two enum options and two disjoint integer ranges. moonnut and upsrw
-read those same server results, comparing complete option sets per variable and
-both command names/descriptions (`load.off` and `test.battery.start.quick`).
-This tests real upsd serialization and client compatibility, not a physical
-driver's range behavior. No write or command is
-executed; the fixture rejects unexpected driver requests. Fractional formatting
-is tested with synthetic wire responses, not NUT 2.8.4 upsrw's integer-only range display.
-The existing PyNUT comparison remains scoped to UPS/variable lists and errors.
-
-Follow [the fixed baseline and reproduction steps](comparison.md), plus the
-README development commands. No test connects to physical UPS equipment.
-Protocol references: [NUT network protocol](https://networkupstools.org/docs/developer-guide.chunked/net-protocol.html),
-[driver socket protocol](https://github.com/networkupstools/nut/blob/v2.8.4/docs/sock-protocol.txt),
-[upsrw](https://networkupstools.org/docs/man/upsrw.html),
-[upscmd](https://networkupstools.org/docs/man/upscmd.html).
-
 ## 中文
 
 以上 API 属于 GitHub main 的未发布改进，Mooncakes 0.1.0 保持不变。发现可写变量或
@@ -111,18 +84,3 @@ Protocol references: [NUT network protocol](https://networkupstools.org/docs/dev
 `{ups,name,values}`；`--range` 返回上方示例结构；`--commands` 返回名称数组；
 `--cmd-desc` 返回 `{ups,command,description}`。应先检查退出码为零，再解析 stdout。
 官方客户端对照只使用 `upsrw -l`、`upscmd -l`，不使用写入或执行参数。
-
-### 验证范围
-
-MoonBit 测试覆盖各命令行宽、标识/边界错误、分段 UTF-8/CRLF、引号/空候选值、
-小数端点、多区间、空列表、错误、EOF 及资源限制，CLI JSON 覆盖全部十一种查询。
-真实 `upsd + dummy-ups` 使用虚拟 UPS，将可写变量与 `upsrw -l`、命令及描述与
-`upscmd -l` 对照。dummy-ups 不提供 ENUM/RANGE，因此另用小型**合成 Unix socket
-驱动状态**向真实 upsd 提供两个枚举值及两个不连续整数区间，由 moonnut 与 upsrw
-读取同一服务端结果，逐变量比较完整候选项，并核对 `load.off` 和
-`test.battery.start.quick` 两个命令的名称及描述。该步骤验证真实 upsd 的序列化和客户端
-兼容性，不验证物理驱动。
-未执行任何写入或命令，合成驱动会拒绝意外请求。小数原样保留使用合成线上响应验证，
-不声称已通过只能显示整数区间的 NUT 2.8.4 upsrw 对照。现有 PyNUT 对照仍限于设备/变量列表和错误。
-复现步骤、固定基线见[对照说明](comparison.md#中文)，开发命令见 README。
-所有测试均不连接实物 UPS。

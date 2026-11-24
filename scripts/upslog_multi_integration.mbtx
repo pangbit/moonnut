@@ -1,0 +1,532 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+let scalar_format = "%VAR ups.status%"
+
+///|
+#derive(ToJson)
+struct Observation {
+  kind : String
+  targets : Array[String]
+  logfile : String
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+  log_contents : String
+  running_after_logout : Bool
+}
+
+///|
+async fn negotiate(tcp : @socket.Tcp, requests : Array[String]) -> Unit {
+  assert_eq(tcp.read_until("\n"), Some("STARTTLS"))
+  requests.push("STARTTLS")
+  tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+}
+
+///|
+async fn read_status(
+  tcp : @socket.Tcp,
+  ups : String,
+  value : String,
+  requests : Array[String],
+) -> Unit {
+  let line = tcp.read_until("\n").unwrap()
+  requests.push(line)
+  assert_eq(line, "GET VAR " + ups + " ups.status")
+  tcp.write("VAR " + ups + " ups.status " + value + "\n")
+}
+
+///|
+async fn read_logout(tcp : @socket.Tcp, requests : Array[String]) -> Unit {
+  let line = tcp.read_until("\n").unwrap()
+  requests.push(line)
+  assert_eq(line, "LOGOUT")
+}
+
+///|
+async fn serve_target(
+  server : @socket.TcpServer,
+  ups : String,
+  value : String,
+  requests : Array[String],
+) -> Unit {
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  negotiate(tcp, requests)
+  read_status(tcp, ups, value, requests)
+  read_logout(tcp, requests)
+}
+
+///|
+async fn serve_no_query(
+  server : @socket.TcpServer,
+  requests : Array[String],
+) -> Unit {
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  negotiate(tcp, requests)
+  read_logout(tcp, requests)
+}
+
+///|
+async fn serve_two(
+  first : @socket.TcpServer,
+  first_ups : String,
+  first_value : String,
+  second : @socket.TcpServer,
+  second_ups : String,
+  second_value : String,
+  requests : Array[String],
+) -> Unit {
+  let (first_tcp, _) = first.accept()
+  defer first_tcp.close()
+  negotiate(first_tcp, requests)
+  let (second_tcp, _) = second.accept()
+  defer second_tcp.close()
+  negotiate(second_tcp, requests)
+  read_status(first_tcp, first_ups, first_value, requests)
+  read_status(second_tcp, second_ups, second_value, requests)
+  read_logout(first_tcp, requests)
+  read_logout(second_tcp, requests)
+}
+
+///|
+async fn collect(
+  kind : String,
+  program : String,
+  reference : Bool,
+  args : Array[String],
+  targets : Array[String],
+  dir : String,
+  logfile : String,
+  requests : Array[String],
+  serve : async (Array[String]) -> Unit,
+) -> Observation {
+  let process_args = if reference {
+    ["-F", "-p", dir + "/official.pid"] + args
+  } else {
+    args
+  }
+  let (exit, out, err) = @async.with_timeout(6000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => serve(requests))
+      @process.collect_output(program, process_args, inherit_env=false, extra_env={
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+      })
+    })
+  })
+  {
+    kind,
+    targets,
+    logfile,
+    args: process_args,
+    exit,
+    stdout: out.text(),
+    stderr: err.text(),
+    requests,
+    log_contents: if logfile == "-" {
+      ""
+    } else {
+      @fs.read_file(logfile).text()
+    },
+    running_after_logout: false,
+  }
+}
+
+///|
+async fn observe_multi(
+  program : String,
+  reference : Bool,
+  shared : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-multi-")
+  defer @fs.rmdir(dir, recursive=true)
+  let first = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer first.close()
+  let second = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer second.close()
+  let first_target = "alpha@127.0.0.1:" + first.addr.port().to_string()
+  let second_target = "beta@127.0.0.1:" + second.addr.port().to_string()
+  let logfile = if shared { dir + "/ups.log" } else { "-" }
+  if shared {
+    @fs.write_file(logfile, "existing\n")
+  }
+  let args = [
+    "-m",
+    first_target + "," + logfile,
+    "-m",
+    second_target + "," + logfile,
+    "-d",
+    "1",
+    "-f",
+    scalar_format,
+  ]
+  let args = if shared { args } else { args + ["-N"] }
+  let requests : Array[String] = []
+  collect(
+    if shared {
+      "shared"
+    } else {
+      "multi"
+    },
+    program,
+    reference,
+    args,
+    [first_target, second_target],
+    dir,
+    logfile,
+    requests,
+    _ => serve_two(first, "alpha", "OL", second, "beta", "OB", requests),
+  )
+}
+
+///|
+fn startup(target : String, logfile : String, interval : String) -> String {
+  "logging status of " +
+  target +
+  " to " +
+  (if logfile == "-" { "stdout" } else { logfile }) +
+  " (" +
+  interval +
+  "s intervals)\n"
+}
+
+///|
+fn stdout_without_banner(text : String, reference : Bool) -> String {
+  let banner = "Network UPS Tools upslog 2.8.4 release\n"
+  if reference && text.has_prefix(banner) {
+    text[banner.length():].to_owned()
+  } else {
+    text
+  }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  let stdout = stdout_without_banner(observed.stdout, reference)
+  match observed.kind {
+    "multi" => {
+      assert_eq(observed.exit, 0)
+      assert_eq(
+        stdout,
+        startup(observed.targets[0], "-", "30") +
+        startup(observed.targets[1], "-", "30") +
+        observed.targets[0] +
+        "\tOL\n" +
+        observed.targets[1] +
+        "\tOB\n",
+      )
+    }
+    "shared" => {
+      assert_eq(observed.exit, 0)
+      assert_eq(
+        stdout,
+        startup(observed.targets[0], observed.logfile, "30") +
+        startup(observed.targets[1], observed.logfile, "30"),
+      )
+      assert_eq(observed.log_contents, "existing\nOL\nOB\n")
+      assert_true(observed.stderr.contains("Consider adding %UPSHOST%"))
+    }
+    "legacy" => {
+      assert_eq(observed.exit, 0)
+      assert_eq(
+        stdout,
+        startup(observed.targets[0], "-", "0") +
+        "OL " +
+        observed.targets[0] +
+        " \n",
+      )
+    }
+    "wildcard" => {
+      assert_eq(observed.exit, 0)
+      assert_eq(
+        stdout,
+        startup(observed.targets[0], "-", "30") +
+        startup(observed.targets[1], "-", "30") +
+        observed.targets[0] +
+        "\tOB\n" +
+        observed.targets[1] +
+        "\tOL\n",
+      )
+    }
+    "dynamic" => {
+      assert_eq(observed.exit, 0)
+      let expected_prefix = startup(observed.targets[0], "-", "0")
+      assert_true(stdout.has_prefix(expected_prefix))
+      let fields = stdout[expected_prefix.length():].split("|").to_array()
+      assert_eq(fields.length(), 3)
+      assert_false(fields[0].is_empty())
+      assert_true(@string.parse_int(fields[1]) > 0)
+      assert_eq(fields[2], observed.targets[0] + "\n")
+    }
+    "empty" => {
+      assert_true(observed.exit != 0)
+      assert_true(observed.stderr.contains("Queries failed to find anything"))
+    }
+    "interval" => {
+      assert_true(observed.running_after_logout)
+      assert_eq(stdout, startup(observed.targets[0], "-", "31") + "OL\n")
+    }
+    _ => fail("unknown observation kind")
+  }
+  match observed.kind {
+    "multi" | "shared" =>
+      assert_eq(observed.requests, [
+        "STARTTLS", "STARTTLS", "GET VAR alpha ups.status", "GET VAR beta ups.status",
+        "LOGOUT", "LOGOUT",
+      ])
+    "wildcard" =>
+      assert_eq(observed.requests, [
+        "STARTTLS", "LIST UPS", "LOGOUT", "STARTTLS", "STARTTLS", "GET VAR beta ups.status",
+        "GET VAR alpha ups.status", "LOGOUT", "LOGOUT",
+      ])
+    "legacy" | "interval" =>
+      assert_eq(observed.requests, [
+        "STARTTLS", "GET VAR demo ups.status", "LOGOUT",
+      ])
+    "dynamic" => assert_eq(observed.requests, ["STARTTLS", "LOGOUT"])
+    "empty" => assert_eq(observed.requests, ["STARTTLS", "LIST UPS", "LOGOUT"])
+    _ => fail("unknown request kind")
+  }
+  if !reference &&
+    observed.kind != "empty" &&
+    observed.kind != "shared" &&
+    observed.kind != "interval" {
+    assert_eq(observed.stderr, "")
+  }
+  println("PASS: " + observed.kind)
+}
+
+///|
+fn sanitized(observed : Observation) -> Observation {
+  if observed.kind != "dynamic" {
+    return observed
+  }
+  {
+    ..observed,
+    stdout: startup(observed.targets[0], "-", "0") +
+    "<HOST>|<PID>|" +
+    observed.targets[0] +
+    "\n",
+  }
+}
+
+///|
+async fn observe_wildcard(
+  program : String,
+  reference : Bool,
+  empty : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-wildcard-")
+  defer @fs.rmdir(dir, recursive=true)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let target = "*@127.0.0.1:" + server.addr.port().to_string()
+  let args = ["-m", target + ",-", "-N", "-d", "1", "-f", scalar_format]
+  let requests : Array[String] = []
+  let alpha = "alpha@127.0.0.1:" + server.addr.port().to_string()
+  let beta = "beta@127.0.0.1:" + server.addr.port().to_string()
+  collect(
+    if empty {
+      "empty"
+    } else {
+      "wildcard"
+    },
+    program,
+    reference,
+    args,
+    [beta, alpha],
+    dir,
+    "-",
+    requests,
+    _ => {
+      let (tcp, _) = server.accept()
+      defer tcp.close()
+      negotiate(tcp, requests)
+      let line = tcp.read_until("\n").unwrap()
+      requests.push(line)
+      assert_eq(line, "LIST UPS")
+      if empty {
+        tcp.write("BEGIN LIST UPS\nEND LIST UPS\n")
+      } else {
+        tcp.write(
+          "BEGIN LIST UPS\nUPS alpha Alpha\nUPS beta Beta\nEND LIST UPS\n",
+        )
+      }
+      read_logout(tcp, requests)
+      if !empty {
+        serve_two(server, "beta", "OB", server, "alpha", "OL", requests)
+      }
+    },
+  )
+}
+
+///|
+async fn observe_legacy(program : String, reference : Bool) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-legacy-")
+  defer @fs.rmdir(dir, recursive=true)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let target = "demo@127.0.0.1:" + server.addr.port().to_string()
+  let requests : Array[String] = []
+  collect(
+    "legacy",
+    program,
+    reference,
+    ["-d", "1", target, "-", "0", scalar_format, "%UPSHOST%"],
+    [target],
+    dir,
+    "-",
+    requests,
+    _ => serve_target(server, "demo", "OL", requests),
+  )
+}
+
+///|
+async fn observe_dynamic(program : String, reference : Bool) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-dynamic-")
+  defer @fs.rmdir(dir, recursive=true)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let target = "demo@127.0.0.1:" + server.addr.port().to_string()
+  let requests : Array[String] = []
+  collect(
+    "dynamic",
+    program,
+    reference,
+    [
+      "-s", target, "-l", "-", "-i", "0", "-d", "1", "-f", "%HOST%|%PID%|%UPSHOST%",
+    ],
+    [target],
+    dir,
+    "-",
+    requests,
+    _ => serve_no_query(server, requests),
+  )
+}
+
+///|
+async fn observe_interval(program : String, reference : Bool) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-interval-")
+  defer @fs.rmdir(dir, recursive=true)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let target = "demo@127.0.0.1:" + server.addr.port().to_string()
+  let args = [
+    "-s", target, "-l", "-", "-i", "31", "-d", "2", "-f", scalar_format,
+  ]
+  let process_args = if reference {
+    ["-F", "-p", dir + "/official.pid"] + args
+  } else {
+    args
+  }
+  let requests : Array[String] = []
+  let mut disconnected = false
+  let stdout_path = dir + "/stdout.txt"
+  let stderr_path = dir + "/stderr.txt"
+  let stdout = @process.redirect_to_file(stdout_path)
+  let stderr = @process.redirect_to_file(stderr_path)
+  let (running, exit) = @async.with_timeout(6000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        negotiate(tcp, requests)
+        read_status(tcp, "demo", "OL", requests)
+        read_logout(tcp, requests)
+        disconnected = true
+      })
+      let process = @process.spawn(
+        group,
+        program,
+        process_args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+        stdout~,
+        stderr~,
+        cancel_handler=@process.hard_cancel(),
+      )
+      while !disconnected {
+        @async.sleep(10)
+      }
+      let running = process.try_wait() is None
+      process.cancel()
+      ignore(process.wait())
+      (running, 0)
+    })
+  })
+  stdout.close()
+  stderr.close()
+  {
+    kind: "interval",
+    targets: [target],
+    logfile: "-",
+    args: process_args,
+    exit,
+    stdout: @fs.read_file(stdout_path).text(),
+    stderr: @fs.read_file(stderr_path).text(),
+    requests,
+    log_contents: "",
+    running_after_logout: running,
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected UPSLOG EVIDENCE_JSON [OFFICIAL_UPSLOG]")
+  }
+  let observations : Array[Observation] = []
+  observations.push(observe_multi(args[1], false, false))
+  observations.push(observe_multi(args[1], false, true))
+  observations.push(observe_wildcard(args[1], false, false))
+  observations.push(observe_wildcard(args[1], false, true))
+  observations.push(observe_legacy(args[1], false))
+  observations.push(observe_dynamic(args[1], false))
+  observations.push(observe_interval(args[1], false))
+  if args.length() == 4 {
+    observations.push(observe_multi(args[3], true, false))
+    observations.push(observe_multi(args[3], true, true))
+    observations.push(observe_wildcard(args[3], true, false))
+    observations.push(observe_wildcard(args[3], true, true))
+    observations.push(observe_legacy(args[3], true))
+    observations.push(observe_dynamic(args[3], true))
+    observations.push(observe_interval(args[3], true))
+  }
+  let reference = args.length() == 4
+  let official_count = if reference { 7 } else { 0 }
+  for index in 0..<observations.length() {
+    verify(observations[index], reference && index >= official_count)
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "multi-target, shared file, wildcard/empty discovery, legacy arguments, normalized HOST/PID and interval disconnect; official banner/PID arguments and lifecycle stderr are separate boundaries",
+      "candidate_count": 7,
+      "official_count": official_count,
+      "observations": observations.map(sanitized),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if reference {
+      "PASS: 14 upslog multi-target observations match selected outputs and request traces"
+    } else {
+      "PASS: 7 upslog multi-target local observations; official NOT RUN"
+    },
+  )
+}

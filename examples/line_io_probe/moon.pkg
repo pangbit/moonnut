@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/async",
+  "pangbit/moonnut",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

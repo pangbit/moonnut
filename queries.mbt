@@ -30,22 +30,103 @@ pub async fn Session::list_vars(
 }
 
 ///|
+/// Read every variable and all its values with one LIST VAR request.
+/// Value arrays retain server order, empty strings and duplicates. Duplicate
+/// variable names keep the last row, as in NUT's getDeviceVariableValues map.
+/// Map iteration order is not part of this API. A name-only row has no values.
+/// The full list must complete before the map is returned; no atomic snapshot
+/// or cross-device batch is implied. Uses the existing C-profile LIST parser.
+///
+/// ```mbt nocheck
+/// let values = session.get_all_var_values("demo")
+/// // values.get("ups.status") can be Some(["OL CHRG", ""]).
+/// ```
+pub async fn Session::get_all_var_values(
+  self : Session,
+  ups : String,
+) -> Map[String, Array[String]] {
+  self.with_list(["VAR", ups], reader => reader.collect_var_values())
+}
+
+///|
+async fn ListReader::collect_var_values(
+  self : ListReader,
+) -> Map[String, Array[String]] {
+  let values : Map[String, Array[String]] = Map([])
+  while self.next() is Some(row) {
+    guard row.length() >= 3 else { raise Protocol("missing variable name") }
+    values[row[2]] = row[3:].to_owned()
+  }
+  values
+}
+
+///|
+/// Generic libupsclient-style GET. Supply the query tokens without GET;
+/// return the complete parsed reply, including the server's echoed prefix.
+/// The prefix matches ignoring ASCII case. All value tokens, including empty
+/// strings and duplicates, are retained. A prefix-only reply is valid here.
+/// Use the dedicated tracking APIs for replies without an echoed query.
+/// An empty query or a control character is rejected before sending.
+///
+/// ```mbt nocheck
+/// let reply = session.get(["TYPE", "demo", "ups.model"])
+/// // Example: ["TYPE", "demo", "ups.model", "RW", "STRING:32"]
+/// ```
+pub async fn Session::get(
+  self : Session,
+  query : Array[String],
+) -> Array[String] {
+  let row = self.query(get_command(query), [], false)[0]
+  if row.length() < query.length() {
+    raise Protocol("short GET response")
+  }
+  expect_echo(row[:query.length()].to_owned(), query)
+  row
+}
+
+///|
+async fn Session::get_values(
+  self : Session,
+  query : Array[String],
+) -> Array[String] {
+  let row = self.get(query)
+  row[query.length():].to_owned()
+}
+
+///|
+/// Scalar readers use the first value, as upsc does. A missing value remains
+/// an explicit error rather than emulating C callers' out-of-bounds access.
+async fn Session::get_value(self : Session, query : Array[String]) -> String {
+  let values = self.get_values(query)
+  guard !values.is_empty() else { raise Protocol("missing GET value") }
+  values[0]
+}
+
+///|
+/// Read the first value after the echoed query; ignore any additional values.
 pub async fn Session::get_var(
   self : Session,
   ups : String,
   name : String,
 ) -> String {
-  let rows = self.query(
-    "GET VAR " + quote_argument(ups) + " " + quote_argument(name),
-    [],
-    false,
-  )
-  match rows[0] {
-    [kind, device, key, value] if kind.equal_ignore_ascii_case("VAR") &&
-      device.equal_ignore_ascii_case(ups) &&
-      key.equal_ignore_ascii_case(name) => value
-    _ => raise Protocol("invalid variable response")
-  }
+  self.get_value(["VAR", ups, name])
+}
+
+///|
+/// Read every VAR value in server order, without numeric conversion or
+/// deduplication. A prefix-only response returns []; get_var still requires
+/// a first value. This reads one variable, not a batch of devices/variables.
+///
+/// ```mbt nocheck
+/// let values = session.get_var_values("demo", "ups.status")
+/// // ["OL CHRG"] is one value; ["OL", "CHRG"] is two values.
+/// ```
+pub async fn Session::get_var_values(
+  self : Session,
+  ups : String,
+  name : String,
+) -> Array[String] {
+  self.get_values(["VAR", ups, name])
 }
 
 ///|
@@ -54,12 +135,7 @@ pub async fn Session::get_ups_description(
   self : Session,
   ups : String,
 ) -> String {
-  let rows = self.query("GET UPSDESC " + quote_argument(ups), [], false)
-  match rows[0] {
-    [kind, device, description] if kind.equal_ignore_ascii_case("UPSDESC") &&
-      device.equal_ignore_ascii_case(ups) => description
-    _ => raise Protocol("invalid UPS description response")
-  }
+  self.get_value(["UPSDESC", ups])
 }
 
 ///|
@@ -69,17 +145,7 @@ pub async fn Session::get_var_description(
   ups : String,
   name : String,
 ) -> String {
-  let rows = self.query(
-    "GET DESC " + quote_argument(ups) + " " + quote_argument(name),
-    [],
-    false,
-  )
-  match rows[0] {
-    [kind, device, key, description] if kind.equal_ignore_ascii_case("DESC") &&
-      device.equal_ignore_ascii_case(ups) &&
-      key.equal_ignore_ascii_case(name) => description
-    _ => raise Protocol("invalid variable description response")
-  }
+  self.get_value(["DESC", ups, name])
 }
 
 ///|
@@ -92,19 +158,7 @@ pub async fn Session::get_var_type(
   ups : String,
   name : String,
 ) -> Array[String] {
-  let rows = self.query(
-    "GET TYPE " + quote_argument(ups) + " " + quote_argument(name),
-    [],
-    false,
-  )
-  let row = rows[0]
-  if row.length() < 3 ||
-    !row[0].equal_ignore_ascii_case("TYPE") ||
-    !row[1].equal_ignore_ascii_case(ups) ||
-    !row[2].equal_ignore_ascii_case(name) {
-    raise Protocol("invalid variable type response")
-  }
-  row[3:].to_owned()
+  self.get_values(["TYPE", ups, name])
 }
 
 ///|
@@ -182,23 +236,47 @@ pub async fn Session::list_commands(
 }
 
 ///|
+/// Read command names and their descriptions on one connection. Each listed
+/// name is queried in wire order. An ERR for a description or a reply with
+/// no value falls back to that name. An explicit empty description is retained.
+/// LIST failures, transport failures and mismatched echoes propagate.
+pub async fn Session::list_command_descriptions(
+  self : Session,
+  ups : String,
+) -> Map[String, String] {
+  let header = ["CMD", ups]
+  let command = list_command(header)
+  with_optional_timeout(self.timeout_ms, () => {
+    self.mutex.acquire()
+    defer self.mutex.release()
+    let rows = self.query_unlocked(command, header, true, row_values=1)
+    let descriptions : Map[String, String] = Map([])
+    for row in rows {
+      let name = row[2]
+      let query = ["CMDDESC", ups, name]
+      let reply = self.query_unlocked(get_command(query), [], false) catch {
+        Server(_) => {
+          descriptions[name] = name
+          continue
+        }
+        error => raise error
+      }
+      let fields = reply[0]
+      expect_prefix(fields, query)
+      descriptions[name] = fields.get(query.length()).unwrap_or(name)
+    }
+    descriptions
+  })
+}
+
+///|
 /// Read an instant command description without invoking the command.
 pub async fn Session::get_command_description(
   self : Session,
   ups : String,
   command : String,
 ) -> String {
-  let rows = self.query(
-    "GET CMDDESC " + quote_argument(ups) + " " + quote_argument(command),
-    [],
-    false,
-  )
-  match rows[0] {
-    [kind, device, name, description] if kind.equal_ignore_ascii_case("CMDDESC") &&
-      device.equal_ignore_ascii_case(ups) &&
-      name.equal_ignore_ascii_case(command) => description
-    _ => raise Protocol("invalid command description response")
-  }
+  self.get_value(["CMDDESC", ups, command])
 }
 
 ///|
@@ -210,18 +288,12 @@ pub extend VariableRange with @debug.Debug::{to_repr}
 ///|
 /// Count clients which have issued LOGIN for this UPS, not all TCP connections.
 pub async fn Session::get_num_logins(self : Session, ups : String) -> Int32 {
-  let rows = self.query("GET NUMLOGINS " + quote_argument(ups), [], false)
-  match rows[0] {
-    [kind, device, value] if kind.equal_ignore_ascii_case("NUMLOGINS") &&
-      device.equal_ignore_ascii_case(ups) => {
-      if value.is_empty() || !value.iter().all(ch => ch.is_ascii_digit()) {
-        raise Protocol("invalid login count")
-      }
-      @string.parse_int(value) catch {
-        _ => raise Protocol("invalid login count")
-      }
-    }
-    _ => raise Protocol("invalid login count response")
+  let value = self.get_value(["NUMLOGINS", ups])
+  if value.is_empty() || !value.iter().all(ch => ch.is_ascii_digit()) {
+    raise Protocol("invalid login count")
+  }
+  @string.parse_int(value) catch {
+    _ => raise Protocol("invalid login count")
   }
 }
 

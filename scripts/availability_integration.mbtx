@@ -1,0 +1,175 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  name : String
+  response : String
+  available : Bool
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  case : Case
+  exit : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+enum Runner {
+  Candidate(String)
+  CReference(String)
+  PyNUT(String)
+}
+
+///|
+let pynut_query =
+  #|import hashlib, json, runpy, sys
+  #|from pathlib import Path
+  #|module, port = sys.argv[1:]
+  #|digest = hashlib.sha256(Path(module).read_bytes()).hexdigest()
+  #|if digest != "a12d1e40f8cd926314157c137372628322dd09db94d697aca4bc9dc8beb64f82":
+  #|    sys.exit("expected the pinned NUT 2.8.4 PyNUT module")
+  #|client = runpy.run_path(module)["PyNUTClient"](host="127.0.0.1", port=int(port), timeout=4)
+  #|print(json.dumps([client.CheckUPSAvailable("lab"), client.ver().decode("ascii")]))
+
+///|
+fn cases() -> Array[Case] {
+  [
+    {
+      name: "empty",
+      response: "BEGIN LIST CMD lab\nEND LIST CMD lab\n",
+      available: true,
+    },
+    {
+      name: "commands",
+      response: "BEGIN LIST CMD lab\nCMD lab load.off\nCMD lab test.battery.start.quick\nEND LIST CMD lab\n",
+      available: true,
+    },
+    { name: "error", response: "ERR UNKNOWN-UPS\n", available: false, },
+    { name: "case", response: "begin list cmd lab\n", available: false, },
+  ]
+}
+
+///|
+async fn serve(
+  server : @socket.TcpServer,
+  case : Case,
+  reference : Bool,
+) -> Unit {
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  let expected = if reference { "LIST CMD lab" } else { "LIST CMD \"lab\"" }
+  assert_eq(tcp.read_until("\n"), Some(expected))
+  tcp.write(case.response)
+  assert_eq(tcp.read_until("\n"), Some("VER"))
+  tcp.write("VER fixture-version\n")
+}
+
+///|
+async fn observe(case : Case, runner : Runner) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let (exit, stdout, stderr) = @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => serve(server, case, !(runner is Candidate(_))))
+      let port = server.addr.port().to_string()
+      let (program, command_args) = match runner {
+        Candidate(path) => (path, ["127.0.0.1", port, "lab"])
+        CReference(path) => (path, ["127.0.0.1", port, "AVAIL", "lab"])
+        PyNUT(module_path) =>
+          ("python3", ["-I", "-B", "-c", pynut_query, module_path, port])
+      }
+      @process.collect_output(program, command_args, inherit_env=false, extra_env={
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+      })
+    })
+  })
+  { case, exit, stdout: stdout.text(), stderr: stderr.text(), }
+}
+
+///|
+fn verify(observed : Observation, runner : Runner) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  let expected = if runner is PyNUT(_) {
+    // PyNUT returns a boolean and keeps the newline in ver().
+    @json.Json::array([
+      @json.to_json(observed.case.available),
+      @json.to_json("VER fixture-version\n"),
+    ])
+  } else {
+    @json.to_json([
+      observed.case.available.to_string(),
+      "VER fixture-version",
+      "false",
+    ])
+  }
+  assert_eq(@json.parse(observed.stdout), expected)
+  if !(runner is CReference(_)) {
+    assert_eq(observed.stderr, "")
+  }
+  println("PASS: " + observed.case.name)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let oracle : Runner? = match args {
+    [_, _, _] => None
+    [_, _, _, path] if path != "--pynut" => Some(CReference(path))
+    [_, _, _, "--pynut", path] => Some(PyNUT(path))
+    _ =>
+      fail(
+        "expected AVAILABILITY_PROBE EVIDENCE_JSON [C_REFERENCE | --pynut MODULE]",
+      )
+  }
+  let probe = Candidate(args[1])
+  let candidate : Array[Observation] = []
+  let official : Array[Observation] = []
+  for case in cases() {
+    let observed = observe(case, probe)
+    verify(observed, probe)
+    candidate.push(observed)
+    if oracle is Some(runner) &&
+      !(runner is CReference(_) && case.name == "case") {
+      let reference = observe(case, runner)
+      verify(reference, runner)
+      official.push(reference)
+    }
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "Plaintext loopback LIST CMD followed by VER on the same connection. Lowercase BEGIN is excluded only from the C comparison.",
+      "reference_profile": match oracle {
+        Some(PyNUT(_)) => "PyNUT 1.8.0 (NUT 2.8.4)"
+        Some(CReference(_)) => "libupsclient"
+        _ => "none"
+      },
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    match oracle {
+      Some(PyNUT(_)) =>
+        "PASS: 4 availability cases match NUT 2.8.4 PyNUT with same-connection VER"
+      Some(CReference(_)) =>
+        "PASS: 7 availability observations match selected results; lowercase BEGIN NOT COMPARED"
+      _ => "PASS: 4 availability local observations; official NOT RUN"
+    },
+  )
+}

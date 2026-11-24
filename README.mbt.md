@@ -5,15 +5,28 @@
 A small, independently implemented **NUT upsd client for MoonBit native**.
 Personally maintained, Apache-2.0 licensed, with read queries, explicit sessions and client control requests.
 The goal is full NUT client parity; server and UPS-driver implementations are excluded.
-See the [staged plan](docs/parity-plan.md) and [acceptance matrix](docs/parity-matrix.md).
+See the [compatibility scope](docs/parity-matrix.md) and [reproducible examples](docs/scenarios.md).
 The library does not require a NUT executable or a Python runtime.
-
-GitHub main includes unreleased demonstration work. Mooncakes releases are
-performed manually by the maintainer; the existing 0.1.0 release is unchanged.
 
 ## Scope and safety
 
 - `LIST UPS`, `LIST VAR` and `GET VAR`, with typed device/variable results.
+- [Generic full-token GET and per-variable value arrays](docs/get-values.md), preserving empty and duplicate values.
+- [Explicit C++ single-variable reads](docs/cpp-values.md), preserving UTF-8 with the fixed C++ word and reply-prefix rules.
+- [Explicit C++ UPS, variable and command descriptions](docs/cpp-descriptions.md), returning the first UTF-8 value without executing commands.
+- [C++ Device discovery and direct reads](docs/cpp-devices.md), binding a device name to one persistent Session and reusing the reviewed getters.
+- [Read-only C++ Variable/Command children](docs/cpp-members.md), with parent identity, discovery and value/description reads.
+- [Explicit Session reconnect](docs/reconnect.md), reusing the original target and existing objects without replaying requests or credentials.
+- [Read-only C++ feature and tracking queries](docs/cpp-features.md), separating support from enabled state and preserving the empty-ID/result rules.
+- [Independent byte-line IO](docs/line-io.md), for caller-framed queries, pipelined sends and raw reply consumption.
+- [Public NUT endpoint parsing](docs/endpoints.md), with `split_ups_name` and `split_addr`, shared by the query, logging and monitoring CLIs.
+- [NUT token-list helpers](docs/tokens.md), with exact token boundaries, unique insertion, capacity and callback rejection semantics.
+- [UPS availability checks](docs/availability.md), preserving empty-list availability, first-line rejection, reusable sessions and post-BEGIN errors.
+- [Explicit C++ UPS, variable, writable-variable and command name lists](docs/cpp-lists.md), with sorted unique names and [single-LIST error/cursor behavior](docs/cpp-list-recovery.md).
+- [Explicit C++ single-UPS variable maps](docs/cpp-maps.md), retaining UTF-8 keys and complete ordered value arrays from one LIST.
+- [Explicit C++ cross-UPS pipelines](docs/cpp-pipeline.md), with [consumed semantic-error handling](docs/cpp-recovery.md); raw cursor behavior and remaining recovery boundaries are documented.
+- [All variable value arrays for one UPS](docs/batch-values.md), using one LIST request and a variable-to-values map.
+- [Cross-UPS pipelined variable maps](docs/pipeline-values.md), with sorted device selection and complete-error omissions.
 - `GET UPSDESC`, `GET DESC` and `GET TYPE` for descriptions and raw type metadata.
 - `LIST RW` / `ENUM` / `RANGE`, `LIST CMD` and `GET CMDDESC` for read-only capability discovery.
 - `GET NUMLOGINS`, `LIST CLIENT`, `VER`, `NETVER`, `PROTVER` and `HELP`.
@@ -25,8 +38,12 @@ performed manually by the maintainer; the existing 0.1.0 release is unchanged.
 - Explicit Session SET VAR, INSTCMD, PRIMARY/MASTER and FSD; acceptance is distinct from completion.
 - Native [upsc query CLI](docs/query-cli.md), with UPS/variable/consumer lists and single values; full CLI parity remains in progress.
 - Native [upsrw/upscmd management CLIs](docs/admin-cli.md), with listing, prompts, control and tracking waits; remaining compatibility gaps are documented.
+- Read-only [upslog](docs/upslog.md) supports ordered multi-target foreground sampling, shared append files, Unix SIGHUP rotation and SIGUSR1 sampling, wildcard discovery, legacy arguments, `NA`/reconnect handling and normalized HOST/PID formats.
+- Secondary-only [upsmon monitoring core](docs/upsmon.md), with explicit configuration, extended status/recovery notifications, alarm text tracking, reconnects and direct-executable notifications; primary, critical decisions, shutdown actions and service management remain out of scope.
+- Foreground [upssched scheduling core](docs/upssched.md), with AT matching, ordered timers, cancellation/fallback and direct-executable hooks; automatic daemonization, shell commands and power actions remain out of scope.
 - Separate connection/read timeouts, optional whole-operation deadline, and bounded responses.
 - NUT-style quoting and escaping, strict reply identity and list boundary checks.
+- [NUT byte-response parsing and no-reply disconnect](docs/streaming.md); the separate `parse_line` utility retains UTF-8.
 
 See [client control semantics and isolated validation](docs/controls.md). This is
 not yet a complete NUT client. Controls and LOGIN are explicit authorized actions;
@@ -34,35 +51,18 @@ LOGIN changes the server consumer count, and FSD may trigger real monitors.
 No request is used as a credential probe. Authentication creates temporary
 server-side session state. Only use authorized endpoints and operations.
 
-**Verification boundary:** tests cover synthetic loopback NUT/TLS servers and
-actual NUT 2.8.4 `upsd` + `dummy-ups` programs with a virtual UPS in isolated
-Ubuntu CI. The suite compares lists, values and UPS descriptions with official `upsc`,
-selected variable descriptions/types and writable variables with read-only `upsrw -l`,
-command metadata with `upscmd -l`, and enum/multiple-range metadata through a
-second synthetic driver-state fixture connected to real upsd,
-and UPS/variable lists with pinned PyNUT in a separate process on the same daemon.
-See the [comparison scope and reproduction steps](docs/comparison.md) and
-[CI results](https://github.com/pangbit/moonnut/actions/workflows/ci.yml).
-No physical UPS or production deployment has been verified. The actual-daemon
-suite also exercises verified STARTTLS with supplied credentials, the server's
-incorrect-credential behavior, untrusted certificates and hostname mismatch,
-using the installed NUT TLS backend.
-The CI log identifies the backend tested; this is not a claim about every NUT
-TLS build or a hardware certification.
-
 ## Quick start
 
-Requires MoonBit native and `moonbitlang/async` 0.22.4. Verified locally with
-`moon` 0.1.20261104 / `moonc` v0.10.20+65efd5b93 on macOS arm64.
-Networking and TLS use the official [async library](https://github.com/moonbitlang/async),
-including its native platform/OpenSSL requirements. The native suite and loopback TLS checks also pass on Ubuntu GitHub Actions.
+Requires MoonBit native, a C compiler, OpenSSL development headers and moonbitlang/async 0.22.4.
+
+Run the parser on a built-in response. The first build resolves the dependencies.
 
 ```sh
-# Offline; no device access
 moon run examples/parse --target native
 ```
 
-Install with `moon add pangbit/moonnut` or use a local workspace dependency.
+To use the published library in another project, run `moon add pangbit/moonnut`.
+To use this source version, add it as a local workspace dependency.
 Import `pangbit/moonnut` in `moon.pkg`;
 a package with `async fn main` must also import `moonbitlang/async`.
 
@@ -100,54 +100,21 @@ For metadata queries and an offline multi-flag status interpreter, see
 For writable-variable options, separate ranges and command metadata, see
 [read-only capability discovery](docs/discovery.md).
 
-## Three-minute demonstration
+### Replay saved samples in a separate application
 
-1. Run `moon run examples/parse --target native`. The offline example decodes a
-   multi-word UPS status without opening a socket.
-2. In an isolated Linux development environment with NUT 2.8+ (`nut-server` and
-   `nut-client`) already installed, run:
-
-   ```sh
-   moon build --target native
-   python3 scripts/upsd_integration.py
-   ```
-
-   The script starts the actual NUT `upsd` and `dummy-ups` programs with disposable
-   configuration and a synthetic device, bound only to loopback. It compares
-   moonnut's `LIST UPS`, `LIST VAR` and `GET VAR` results with official `upsc`,
-   checks descriptions/type metadata with `upsc -L` and read-only `upsrw -l`,
-   then stops only its own child processes and removes its temporary files.
-   It does not use the system's NUT configuration, a service manager, a physical
-   device, or a persistent account. It checks both anonymous loopback plaintext
-   and verified STARTTLS with a disposable read-only account. It observes the
-   server's incorrect-password behavior and rejects an untrusted CA and wrong hostname. OpenSSL is required; NSS-backed
-   NUT builds additionally need `libnss3-tools`. Keys and accounts remain temporary.
-3. Run `python3 scripts/tls_smoke.py` to demonstrate accepted trusted TLS and
-   rejection of untrusted certificates and wrong hostnames before credentials.
-
-The query example also exposes both variable operations for an authorized target:
+The current checkout includes a snapshot API and a power-event example. The
+published Mooncakes 0.1.0 provides the original live reads (`list_ups`,
+`list_vars`, and `get_var`). To try snapshot replay, run the following from
+the checkout after the native quick start above has prepared the dependencies.
 
 ```sh
-moon run examples/query --target native -- ups.example.invalid 3493 --vars demo
-moon run examples/query --target native -- ups.example.invalid 3493 --get demo ups.status
+python3 scripts/packaged_snapshot_smoke.py
 ```
 
-For monitoring consumers, add `--json` to any query operation. Device and variable
-lists become arrays of named objects; a single read includes the UPS, variable
-name and string value. Quoting, backslashes, tabs and Unicode are encoded by the
-standard JSON serializer. Values remain strings, including numeric-looking values.
-Parse stdout only after a zero exit status; failures have redacted text and a
-nonzero exit status rather than a misleading successful JSON result.
-
-```sh
-moon run examples/query --target native -- ups.example.invalid 3493 --get demo ups.status --json
-```
-
-```json
-{"ups":"demo","name":"ups.status","value":"OL CHRG"}
-```
-
-See [server information queries](docs/server-info.md) for the six additional read APIs and CLI flags.
+The script builds a local ZIP, compiles an independent MoonBit app against it
+and replays online, battery, repeated battery and restored power from files.
+The app prints `ONBATT`, `LOWBATT` and `ONLINE`, one per line. For the same
+app with your own saved listings, see the [standalone setup](docs/metadata.md#run-one-rule-on-live-and-saved-samples).
 
 ## API choices
 
@@ -181,6 +148,15 @@ error codes, resource limits and premature EOF. Transport, TLS and timeout error
 from `moonbitlang/async` are propagated. A failed call closes its connection;
 applications decide whether and when to retry. `Client` is opaque and has no
 credential-bearing debug representation. Secret memory is not guaranteed to be zeroized.
+The explicit `is_feature_enabled_cpp` compatibility query is an exception: its
+`Protocol` error includes the valid UTF-8 state reply, as in the C++ reference.
+Do not log that error for an untrusted server. `has_feature_cpp` also returns false
+for transport and protocol failures, not only for unsupported features.
+
+C++ LIST semantic errors intentionally retain the reference cursor. An open Session
+may still contain old rows or END markers, so it does not prove response alignment
+or fresh values. Use the ordinary C-profile APIs when strict failure cleanup is
+required; do not mix raw line IO with typed requests while replies are outstanding.
 
 ## Protocol compatibility and references
 
@@ -206,45 +182,16 @@ password probe: NUT reserves that command for power-consumer/upsmon coordination
 NUT uses parseconf-style tokens, not JSON or shell syntax: backslash escapes the
 next character, double quotes group tokens, single quotes do not, unquoted `=` is
 a token and unquoted `#` starts a comment. The encoder also escapes `#` for older
-NUT parsers. LF and CRLF replies are accepted; physical newline continuation is
-not supported. UTF-8 descriptions are accepted as an extension to the documented
-ASCII protocol. Invalid UTF-8 and control characters are rejected.
+NUT parsers. Typed GET requests quote only arguments containing an ASCII space;
+scalar reads use the first value after the echoed prefix. See the
+[GET compatibility record](docs/query-cli.md) for the tested subset and remaining
+boundaries. LF and CRLF replies are accepted; physical newline continuation is
+not supported. Network token replies use NUT's byte filtering and diagnostics;
+the separate `parse_line` utility retains its UTF-8 contract.
 
-This is original MoonBit code, not a PyNUT translation. PyNUT is GPL-3.0-or-later;
-no PyNUT source is vendored or linked. Its public API runs in a separate process;
-CI downloads a commit-pinned, SHA-256-verified module outside the checkout.
-The real-daemon comparison covers UPS/variable lists and unknown-UPS failure;
-PyNUT's lack of direct `GET VAR` and STARTTLS APIs is marked as not provided,
-not a failed test. The older optional `reference_smoke.py` only compares a synthetic
-`LIST UPS` fixture. Neither comparison establishes complete parser equivalence.
 
-## Development and verification
+## Development
 
-```sh
-moon update
-moon check --target native
-moon test --target native
-moon build --target native
-python3 scripts/tls_smoke.py
-python3 scripts/cli_json_smoke.py
-# On isolated Linux with NUT 2.8+ installed
-python3 scripts/upsd_integration.py
-moon info --target native
-moon fmt --check
-# Optional: external official PyNUT v2.8.4 module, kept outside the repository
-python3 scripts/reference_smoke.py /external/path/PyNUT.py
-# Same-daemon PyNUT/upsc comparison on isolated Linux, with the pinned module
-python3 scripts/upsd_integration.py --pynut /external/path/PyNUT.py
-```
+Run `moon update` on a new checkout, then `python3 scripts/check_readonly.py` on Linux. The [scenario guide](docs/scenarios.md) describes the expected output.
 
-MoonBit tests also cover metadata/discovery replies, command-specific row shapes,
-multiple ranges, and exact multi-word status flags.
-MoonBit tests cover parsing, injection rejection, fragmented/coalesced replies,
-error handling, identifier matching, empty lists, EOF, TLS refusal, timeout and
-resource bounds. Lifecycle tests verify server-observed EOF after timeout or
-cancellation, a successful subsequent query, and independent concurrent replies. The TLS script creates disposable loopback certificates and
-checks trusted CA, encrypted credential exchange, server credential rejection,
-unknown CA and wrong hostname.
-No test needs a real UPS, account or persistent credential. Registry publication
-is a separate manual maintainer step, not part of these checks or CI. See
-[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [LICENSE](LICENSE).
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)

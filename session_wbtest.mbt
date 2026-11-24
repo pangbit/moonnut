@@ -5,6 +5,7 @@ async fn session_fixture(
   max_response_bytes~ : Int32 = 4194304,
   max_rows~ : Int32 = 4096,
   connect_timeout_ms~ : Int32 = 10000,
+  disconnect~ : Bool = false,
 ) -> Unit {
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
@@ -25,6 +26,9 @@ async fn session_fixture(
         for (command, reply) in script {
           assert_eq(tcp.read_until("\n"), Some(command))
           tcp.write(reply + "\n")
+        }
+        if disconnect {
+          assert_eq(tcp.read_until("\n"), Some("LOGOUT"))
         }
         assert_eq(tcp.read_some(), None)
       })
@@ -58,7 +62,7 @@ async test "persistent credentials, tracking and LOGIN survive complete server e
       ("GET TRACKING", "ON"),
       ("LOGIN \"demo\"", "OK"),
       ("LOGIN \"demo\"", "ERR ALREADY-LOGGED-IN"),
-      ("GET NUMLOGINS \"demo\"", "NUMLOGINS demo 1"),
+      ("GET NUMLOGINS demo", "NUMLOGINS demo 1"),
       (
         "LIST CLIENT \"demo\"", "BEGIN LIST CLIENT demo\nCLIENT demo 127.0.0.1\nEND LIST CLIENT demo",
       ),
@@ -109,13 +113,13 @@ async test "tracking outcomes remain distinct from protocol errors" {
       ("ERR INVALID-ARGUMENT", TrackingStatus::InvalidArgument),
       ("ERR FAILED", TrackingStatus::Failed),
     ] {
-    session_fixture([("GET TRACKING \"fixture-id\"", reply)], session => {
+    session_fixture([("GET TRACKING fixture-id", reply)], session => {
       assert_eq(session.get_tracking_status("fixture-id"), status)
     })
   }
   session_fixture(
     [
-      ("GET TRACKING \"fixture-id\"", "ERR FEATURE-NOT-CONFIGURED"),
+      ("GET TRACKING fixture-id", "ERR FEATURE-NOT-CONFIGURED"),
       ("GET TRACKING", "OFF"),
     ],
     session => {
@@ -146,8 +150,8 @@ async test "response budget resets between requests on the same session" {
 async test "persistent session serializes concurrent requests" {
   session_fixture(
     [
-      ("GET VAR \"demo\" \"alpha\"", "VAR demo alpha A"),
-      ("GET VAR \"demo\" \"beta\"", "VAR demo beta B"),
+      ("GET VAR demo alpha", "VAR demo alpha A"),
+      ("GET VAR demo beta", "VAR demo beta B"),
     ],
     session => {
       @async.with_task_group(group => {
@@ -177,6 +181,7 @@ async test "cancelled persistent request closes the stream without replay" {
         defer tcp.close()
         assert_eq(tcp.read_until("\n"), Some("GET TRACKING"))
         received.release()
+        assert_eq(tcp.read_until("\n"), Some("LOGOUT"))
         assert_eq(tcp.read_some(), None)
       })
       let session = client.connect()
@@ -196,6 +201,7 @@ async test "cancelled persistent request closes the stream without replay" {
 async test "incomplete list closes a persistent session" {
   session_fixture(
     [("LIST UPS", "BEGIN LIST UPS\nUPS demo name\nERR DATA-STALE")],
+    disconnect=true,
     session => {
       expect_session_error(() => ignore(session.list_ups()), "DATA-STALE")
       assert_true(session.is_closed())
@@ -224,7 +230,7 @@ async test "cancelling a queued request preserves the active session" {
         received.release()
         allow_reply.acquire()
         tcp.write("OFF\n")
-        assert_eq(tcp.read_until("\n"), Some("GET NUMLOGINS \"demo\""))
+        assert_eq(tcp.read_until("\n"), Some("GET NUMLOGINS demo"))
         tcp.write("NUMLOGINS demo 0\n")
         assert_eq(tcp.read_some(), None)
       })
@@ -282,4 +288,33 @@ async test "single reply exchange preserves raw results and rejects multiline fr
       assert_true(session.is_closed())
     },
   )
+}
+
+///|
+async test "single reply exchange closes on every LIST preamble" {
+  for reply in ["BEGIN LIST", "begin list VAR demo", "BeGiN LiSt\tVAR demo"] {
+    session_fixture([("VER", reply)], session => {
+      let rejected = try {
+        ignore(session.request_line("VER"))
+        false
+      } catch {
+        Protocol("unexpected list response") => true
+        error => raise error
+      }
+      assert_true(rejected)
+      assert_true(session.is_closed())
+      let closed = try {
+        ignore(session.request_line("VER"))
+        false
+      } catch {
+        ConnectionClosed => true
+        error => raise error
+      }
+      assert_true(closed)
+    })
+  }
+  session_fixture([("VER", "BEGIN LISTING")], disconnect=true, session => {
+    assert_eq(session.request_line("VER"), "BEGIN LISTING")
+    session.disconnect()
+  })
 }

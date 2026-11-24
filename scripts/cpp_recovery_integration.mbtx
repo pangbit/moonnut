@@ -1,0 +1,280 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct Case {
+  label : String
+  devices : Array[String]
+  ordered : Array[String]
+  reply : String
+  aggregate : @json.Json
+  backlog : Bool
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  reply : String
+  backlog : Bool
+  expected : @json.Json
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+fn expected(case : Case) -> @json.Json {
+  @json.Json::object({
+    "aggregate": case.aggregate,
+    "connected_after_aggregate": true,
+    "follow": if case.backlog {
+      [{ "error": "Invalid response" }, { "error": "Invalid response" }]
+    } else {
+      [{ "values": ["OL", "", "电源"] }, { "values": ["AFTER"] }]
+    },
+    "connected_after_follow": true,
+  })
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        for name in case.ordered {
+          let line = tcp.read_until("\n").unwrap()
+          requests.push(line)
+          assert_eq(line, "LIST VAR " + name)
+        }
+        tcp.write(case.reply)
+        let mut follows = 0
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+          if line == "GET VAR alpha ups.status" {
+            if !case.backlog {
+              tcp.write(
+                if follows == 0 {
+                  "VAR alpha ups.status OL \"\" \"电源\"\n"
+                } else {
+                  "VAR alpha ups.status AFTER\n"
+                },
+              )
+            }
+            follows += 1
+          }
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = (if reference {
+          ["127.0.0.1", port, "--multi-follow", "alpha", "ups.status"]
+        } else {
+          [port, "alpha", "ups.status"]
+        }) +
+        case.devices
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, result : Observation) -> Unit raise {
+  assert_eq(result.exit, 0)
+  assert_eq(result.stderr, "")
+  assert_eq(
+    result.requests,
+    case.ordered.map(name => "LIST VAR " + name) +
+    ["GET VAR alpha ups.status", "GET VAR alpha ups.status"],
+  )
+  assert_eq(@json.parse(result.stdout), expected(case))
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected PROBE EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let cases : Array[Case] = [
+    {
+      label: "prior-tail-BEGIN-failure-then-two-GETs",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "BEGIN LIST VAR alpha\nEND LIST VAR alpha\nbegin LIST VAR zeta\n",
+      aggregate: { "values": { "alpha": {} } },
+      backlog: false,
+    },
+    {
+      label: "prior-tail-in-list-ERR-then-two-GETs",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "BEGIN LIST VAR alpha\nEND LIST VAR alpha\nBEGIN LIST VAR zeta\nVAR zeta ups.status OL\nERR DATA-STALE\n",
+      aggregate: { "values": { "alpha": {} } },
+      backlog: false,
+    },
+    {
+      label: "bad-BEGIN-continues-to-next-device",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "begin LIST VAR alpha\nBEGIN LIST VAR zeta\nVAR zeta ups.status OL\nEND LIST VAR zeta\n",
+      aggregate: { "values": { "zeta": { "ups.status": ["OL"] } } },
+      backlog: false,
+    },
+    {
+      label: "in-list-ERR-discards-rows-and-continues-next-device",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "BEGIN LIST VAR alpha\nVAR alpha discarded OLD\nERR DATA-STALE\nBEGIN LIST VAR zeta\nVAR zeta ups.标签 \"电源 #1=A\" \"\"\nEND LIST VAR zeta\n",
+      aggregate: { "values": { "zeta": { "ups.标签": ["电源 #1=A", ""] } } },
+      backlog: false,
+    },
+    {
+      label: "all-semantic-errors-NoDeviceData-but-connected",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "begin LIST VAR alpha\nBEGIN LIST VAR zeta\nVAR zeta ups.status OL\nERR DATA-STALE\n",
+      aggregate: { "error": "Invalid device" },
+      backlog: false,
+    },
+    {
+      label: "no-END-scan-leftover-lines-shift-device-and-follow-reads",
+      devices: ["beta", "alpha"],
+      ordered: ["alpha", "beta"],
+      reply: "BEGIN LIST VAR alpha\nVAR alpha ups.status OLD\nERR DATA-STALE\nEND LIST VAR alpha\nBEGIN LIST VAR beta\nVAR beta ups.status OL\nEND LIST VAR beta\n",
+      aggregate: { "error": "Invalid device" },
+      backlog: true,
+    },
+    {
+      label: "bad-END-is-a-raw-row-prefix-failure",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "BEGIN LIST VAR alpha\nEND LIST VAR alpha\nBEGIN LIST VAR zeta\nVAR zeta ups.status OL\nEND LIST VAR zeta trailing\n",
+      aggregate: { "values": { "alpha": {} } },
+      backlog: false,
+    },
+    {
+      label: "wrong-row-prefix-omits-device-without-LOGOUT",
+      devices: ["zeta", "alpha"],
+      ordered: ["alpha", "zeta"],
+      reply: "BEGIN LIST VAR alpha\nEND LIST VAR alpha\nBEGIN LIST VAR zeta\nVAR other ups.status OL\n",
+      aggregate: { "values": { "alpha": {} } },
+      backlog: false,
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      label: case.label,
+      reply: case.reply,
+      backlog: case.backlog,
+      expected: expected(case),
+      moonnut: observe(args[1], case, false),
+      official: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  let after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "complete-line semantic errors in C++ aggregate, current raw cursor and two follow GETs; connected means local socket state, not drained backlog",
+      "profile": "plaintext loopback; no credentials/devices; unmodified public aggregate/get/isConnected; Mac without reference is local expectations only",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  // Confirm every direct reference observation before assessing the old/new
+  // candidate; a deliberate pre-fix failure still leaves all raw results saved.
+  for (case, result) in cases.zip(results) {
+    if result.official is Some(official) {
+      verify(case, official)
+    }
+  }
+  println(
+    if args.length() == 4 {
+      "Reference: 8 direct recovery observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for (case, result) in cases.zip(results) {
+    verify(case, result.moonnut)
+  }
+  println(
+    "PASS: 8 semantic-recovery cases with two subsequent GETs and connection state",
+  )
+}

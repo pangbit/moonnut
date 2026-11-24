@@ -1,0 +1,330 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+#derive(ToJson)
+struct EventResult {
+  upsname : String
+  notify_type : String
+  exit : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  name : String
+  events : Array[EventResult]
+  messages : Array[String]
+  server_stderr : String
+}
+
+///|
+fn scenario_events(name : String) -> Array[(String, String)] {
+  match name {
+    "timers" =>
+      [
+        ("demo", "ONBATT"),
+        ("demo", "ONLINE"),
+        ("demo", "COMMOK"),
+        ("demo", "COMMBAD"),
+        ("demo", "cal"),
+        ("demo", "NOCOMM"),
+        ("demo", "OTHER"),
+        ("demo", "REPLBATT"),
+        ("demo", "OFF"),
+        ("demo", "FSD"),
+        ("demo", "BOOST"),
+      ]
+    "cancel-without-daemon" => [("demo", "ONLINE")]
+    "execute-without-daemon" => [("demo", "OTHER")]
+    _ => abort("unknown scenario")
+  }
+}
+
+///|
+fn config_text(
+  name : String,
+  notifier : String,
+  pipefn : String,
+  lockfn : String,
+) -> String {
+  let header = "CMDSCRIPT " +
+    notifier +
+    "\nPIPEFN " +
+    pipefn +
+    "\nLOCKFN " +
+    lockfn +
+    "\n"
+  let rules = match name {
+    "timers" =>
+      "AT ONBATT * START-TIMER timer-fired 1\n" +
+      "AT ONLINE * CANCEL-TIMER timer-fired cancelled-timer\n" +
+      "AT COMMOK demo START-TIMER duplicate 2\n" +
+      "AT COMMOK demo START-TIMER duplicate 2\n" +
+      "AT COMMBAD demo CANCEL-TIMER duplicate\n" +
+      "AT cal * START-TIMER timer-fired 1\n" +
+      "AT NOCOMM * CANCEL-TIMER missing cancel-fallback\n" +
+      "AT OTHER * EXECUTE immediate\n" +
+      "AT REPLBATT other EXECUTE wrong-ups\n" +
+      "AT OFF * START-TIMER negative -1\n" +
+      "AT FSD * EXECUTE \"\"\n"
+    "cancel-without-daemon" => "AT ONLINE * CANCEL-TIMER absent\n"
+    "execute-without-daemon" => "AT OTHER demo EXECUTE direct-only\n"
+    _ => abort("unknown scenario")
+  }
+  header + rules
+}
+
+///|
+fn expected_messages(name : String) -> Array[String] {
+  match name {
+    "timers" => ["timer-fired", "duplicate", "cancel-fallback", "immediate"]
+    "cancel-without-daemon" => []
+    "execute-without-daemon" => ["direct-only"]
+    _ => abort("unknown scenario")
+  }
+}
+
+///|
+fn short_id(path : String) -> String {
+  let mut hash = 2166136261U
+  for ch in path {
+    hash = (hash ^ ch.to_int().reinterpret_as_uint()) * 16777619U
+  }
+  hash.to_string(radix=16)
+}
+
+///|
+async fn wait_path(path : String, present : Bool) -> Unit {
+  let mut waited = 0
+  while waited < 5000 {
+    if @fs.exists(path) == present {
+      return
+    }
+    @async.sleep(20)
+    waited += 20
+  }
+  fail("timed out waiting for path state: " + path)
+}
+
+///|
+async fn read_messages(path : String) -> Array[String] {
+  @fs.read_file(path)
+  .text()
+  .split("\n")
+  .filter(line => !line.is_empty())
+  .map(line => line.to_owned())
+  .to_array()
+}
+
+///|
+async fn wait_messages(path : String, expected : Int32) -> Unit {
+  let mut waited = 0
+  while waited < 8000 {
+    if read_messages(path).length() >= expected {
+      @async.sleep(100)
+      return
+    }
+    @async.sleep(20)
+    waited += 20
+  }
+}
+
+///|
+async fn run_event(
+  dir : String,
+  program : String,
+  config : String,
+  messages : String,
+  upsname : String,
+  notify_type : String,
+  reference : Bool,
+) -> EventResult {
+  let args = if reference { [] } else { ["-f", config] }
+  let (exit, stdout, stderr) = @process.collect_output(
+    program,
+    args,
+    inherit_env=false,
+    extra_env={
+      "PATH": "/usr/bin:/bin",
+      "LC_ALL": "C",
+      "UPSNAME": upsname,
+      "NOTIFYTYPE": notify_type,
+      "MOONNUT_NOTIFY_OUTPUT": messages,
+      "NUT_CONFPATH": dir,
+      "NUT_PIDPATH": dir,
+      "NUT_STATEPATH": dir,
+      "NUT_ALTPIDPATH": dir,
+    },
+  )
+  { upsname, notify_type, exit, stdout: stdout.text(), stderr: stderr.text(), }
+}
+
+///|
+async fn cleanup_official(dir : String, reference : Bool) -> Unit {
+  if !reference {
+    return
+  }
+  let pid_path = dir + "/upssched.pid"
+  if @fs.exists(pid_path) {
+    let pid = @fs.read_file(pid_path).text().trim().to_owned()
+    ignore(
+      @process.collect_output("/bin/kill", [pid], inherit_env=false, extra_env={
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+      }),
+    )
+  }
+}
+
+///|
+async fn observe(
+  name : String,
+  program : String,
+  notifier : String,
+  reference : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upssched-")
+  defer @fs.rmdir(dir, recursive=true)
+  let id = short_id(dir)
+  let pipefn = "/tmp/ms-" + id + ".sock"
+  let lockfn = "/tmp/ms-" + id + ".lock"
+  let config = dir + "/upssched.conf"
+  let messages = dir + "/messages.txt"
+  let server_stdout_path = dir + "/server-stdout.txt"
+  let server_stderr_path = dir + "/server-stderr.txt"
+  @fs.write_file(config, config_text(name, notifier, pipefn, lockfn))
+  @fs.write_file(messages, "")
+  let server : Ref[@process.Process?] = { val: None, }
+  let official_cleaned : Ref[Bool] = { val: false, }
+  defer @async.protect_from_cancel(() => {
+    if server.val is Some(process) {
+      process.cancel()
+      ignore(process.wait())
+    }
+    if !official_cleaned.val {
+      cleanup_official(dir, reference)
+    }
+  })
+  let server_stdout = @process.redirect_to_file(server_stdout_path)
+  let server_stderr = @process.redirect_to_file(server_stderr_path)
+  let events : Array[EventResult] = []
+  @async.with_task_group(group => {
+    if name == "timers" && !reference {
+      let process = @process.spawn(
+        group,
+        program,
+        ["-f", config, "--serve"],
+        inherit_env=false,
+        extra_env={
+          "PATH": "/usr/bin:/bin",
+          "LC_ALL": "C",
+          "MOONNUT_NOTIFY_OUTPUT": messages,
+        },
+        stdout=server_stdout,
+        stderr=server_stderr,
+        cancel_handler=@process.hard_cancel(),
+      )
+      server.val = Some(process)
+      wait_path(pipefn, true)
+    }
+    for (upsname, notify_type) in scenario_events(name) {
+      events.push(
+        run_event(
+          dir, program, config, messages, upsname, notify_type, reference,
+        ),
+      )
+      if name == "timers" && events.length() == 1 {
+        wait_path(pipefn, true)
+        if reference {
+          wait_path(dir + "/upssched.pid", true)
+        }
+      }
+    }
+    wait_messages(messages, expected_messages(name).length())
+    if server.val is Some(process) {
+      process.cancel()
+      ignore(process.wait())
+      server.val = None
+    }
+    cleanup_official(dir, reference)
+    official_cleaned.val = true
+  })
+  server_stdout.close()
+  server_stderr.close()
+  {
+    name,
+    events,
+    messages: read_messages(messages),
+    server_stderr: @fs.read_file(server_stderr_path).text(),
+  }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  for event in observed.events {
+    assert_eq(event.exit, 0)
+    if !reference {
+      assert_eq(event.stderr, "")
+    }
+  }
+  if !reference {
+    assert_eq(observed.server_stderr, "")
+  }
+  let actual = observed.messages.copy()
+  actual.sort()
+  let expected = expected_messages(observed.name)
+  expected.sort()
+  assert_eq(actual, expected)
+  println("PASS: " + observed.name)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 4 || args.length() == 5 else {
+    fail("expected UPSSCHED NOTIFY_PROBE EVIDENCE_JSON [OFFICIAL_UPSSCHED]")
+  }
+  let names = ["timers", "cancel-without-daemon", "execute-without-daemon"]
+  let candidate : Array[Observation] = []
+  for name in names {
+    let observed = observe(name, args[1], args[2], false)
+    verify(observed, false)
+    candidate.push(observed)
+  }
+  let official : Array[Observation] = []
+  if args.length() == 5 {
+    for name in names {
+      let observed = observe(name, args[4], args[2], true)
+      verify(observed, true)
+      official.push(observed)
+    }
+  }
+  @fs.write_file(
+    args[3],
+    @json.Json::object({
+      "scope": "ordered AT matching, timer start/expiry, duplicate names, first-match cancellation, cancellation fallback, direct EXECUTE, negative offsets and no-daemon cancellation; direct executable with one argument, no shell, daemon lifecycle or real power action",
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 5 {
+      "PASS: 6 upssched observations match selected event results and command messages"
+    } else {
+      "PASS: 3 upssched local observations; official NOT RUN"
+    },
+  )
+}

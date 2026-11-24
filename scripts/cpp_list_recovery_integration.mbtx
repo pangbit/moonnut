@@ -1,0 +1,284 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  label : String
+  kind : String
+  request : String
+  reply : String
+  error : String
+  backlog : Bool
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  case : Case
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        let first = tcp.read_until("\n").unwrap()
+        requests.push(first)
+        assert_eq(first, case.request)
+        tcp.write(case.reply)
+        let mut follows = 0
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+          if line == "GET VAR demo ups.status" {
+            if !case.backlog {
+              tcp.write(
+                if follows == 0 {
+                  "VAR demo ups.status OL \"\" \"电源\"\n"
+                } else {
+                  "VAR demo ups.status AFTER\n"
+                },
+              )
+            }
+            follows += 1
+          }
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = (if reference {
+          ["127.0.0.1", port, "--list-follow"]
+        } else {
+          [port, "--list"]
+        }) +
+        [case.kind, "demo"]
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, result : Observation) -> Unit raise {
+  assert_eq(result.exit, 0)
+  assert_eq(result.stderr, "")
+  assert_eq(result.requests, [
+    case.request,
+    "GET VAR demo ups.status",
+    "GET VAR demo ups.status",
+  ])
+  let expected : @json.Json = {
+    "list": { "error": @json.Json::string(case.error) },
+    "connected_after_list": true,
+    "follow": if case.backlog {
+      [{ "values": ["OL"] }, { "error": "Invalid response" }]
+    } else {
+      [{ "values": ["OL", "", "电源"] }, { "values": ["AFTER"] }]
+    },
+    "connected_after_follow": true,
+  }
+  assert_eq(@json.parse(result.stdout), expected)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected PROBE EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  // First six replies are the saved four name-list and two single-map failures.
+  let cases : Array[Case] = [
+    {
+      label: "prior-CMD-exact-BEGIN-case",
+      kind: "CMD",
+      request: "LIST CMD demo",
+      reply: "begin LIST CMD demo\n",
+      error: "Invalid response",
+      backlog: false,
+    },
+    {
+      label: "prior-CMD-exact-BEGIN-CR",
+      kind: "CMD",
+      request: "LIST CMD demo",
+      reply: "BEGIN LIST CMD demo\r\n",
+      error: "Invalid response",
+      backlog: false,
+    },
+    {
+      label: "prior-CMD-exact-END-case",
+      kind: "CMD",
+      request: "LIST CMD demo",
+      reply: "BEGIN LIST CMD demo\nCMD demo test.one\nend LIST CMD demo\n",
+      error: "Invalid response",
+      backlog: false,
+    },
+    {
+      label: "prior-CMD-error-after-partial-rows",
+      kind: "CMD",
+      request: "LIST CMD demo",
+      reply: "BEGIN LIST CMD demo\nCMD demo test.one\nERR DATA-STALE\n",
+      error: "DATA-STALE",
+      backlog: false,
+    },
+    {
+      label: "prior-MAP-bad-BEGIN-keeps-queued-value-and-END",
+      kind: "MAP",
+      request: "LIST VAR demo",
+      reply: "begin LIST VAR demo\nVAR demo ups.status OL\nEND LIST VAR demo\n",
+      error: "Invalid response",
+      backlog: true,
+    },
+    {
+      label: "prior-MAP-error-after-partial-rows",
+      kind: "MAP",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demo ups.status OL\nERR DATA-STALE\n",
+      error: "DATA-STALE",
+      backlog: false,
+    },
+    {
+      label: "UPS-error-after-partial-rows",
+      kind: "UPS",
+      request: "LIST UPS",
+      reply: "BEGIN LIST UPS\nUPS demo description\nERR DATA-STALE\n",
+      error: "DATA-STALE",
+      backlog: false,
+    },
+    {
+      label: "RW-bad-END",
+      kind: "RW",
+      request: "LIST RW demo",
+      reply: "BEGIN LIST RW demo\nRW demo voltage 1\nEND LIST RW demo trailing\n",
+      error: "Invalid response",
+      backlog: false,
+    },
+    {
+      label: "VAR-wrong-row-prefix",
+      kind: "VAR",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR other ups.status OL\n",
+      error: "Invalid response",
+      backlog: false,
+    },
+    {
+      label: "VAR-complete-error-before-BEGIN",
+      kind: "VAR",
+      request: "LIST VAR demo",
+      reply: "ERR UNKNOWN-UPS\n",
+      error: "UNKNOWN-UPS",
+      backlog: false,
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      case,
+      moonnut: observe(args[1], case, false),
+      official: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  let after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "single C++ LIST consumed semantic errors propagate without LOGOUT/close; two follow GETs at literal cursor, including stale queued data",
+      "profile": "plaintext loopback; cleared child environment; no credentials/devices; Mac without reference is local expectations only; normalized API JSON is not CLI diagnostic parity",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  for (case, result) in cases.zip(results) {
+    if result.official is Some(official) {
+      verify(case, official)
+    }
+  }
+  println(
+    if args.length() == 4 {
+      "Reference: 10 direct single-LIST observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for (case, result) in cases.zip(results) {
+    verify(case, result.moonnut)
+  }
+  println(
+    "PASS: 10 single-LIST semantic-error cases with two GETs and connection state",
+  )
+}

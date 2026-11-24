@@ -1,0 +1,146 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/async@0.22.4/tls",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn serve(
+  tcp : @socket.Tcp,
+  cert : String,
+  key : String,
+  exchanges : Array[(String, String)],
+  requests : Array[String],
+) -> Unit {
+  defer tcp.close()
+  assert_eq(tcp.read_until("\n"), Some("STARTTLS"))
+  requests.push("STARTTLS")
+  tcp.write("OK STARTTLS\n")
+  let tls = @tls.Tls::server(
+    tcp,
+    private_key_file=key,
+    private_key_type=@tls.PEM,
+    certificate_file=cert,
+    certificate_type=@tls.PEM,
+  )
+  defer tls.close()
+  for (request, reply) in exchanges {
+    let line = tls.read_until("\n").unwrap()
+    requests.push(line)
+    assert_eq(line, request)
+    tls.write(reply)
+  }
+  assert_eq(tls.read_some(), None)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 else { fail("expected PROBE EVIDENCE_JSON") }
+  let before = digest(args[1])
+  let dir = @fs.tmpdir(prefix="moonnut-tls-reconnect-")
+  defer @fs.rmdir(dir, recursive=true)
+  let cert = dir + "/cert.pem"
+  let key = dir + "/key.pem"
+  let config = dir + "/openssl.cnf"
+  @fs.write_file(
+    config, "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost\nbasicConstraints=critical,CA:TRUE\n",
+  )
+  let (generated, _, _) = @process.collect_output(
+    "/usr/bin/openssl",
+    [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-keyout", key,
+      "-out", cert, "-config", config,
+    ],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(generated, 0)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  let first = [
+    ("GET UPSDESC demo", "UPSDESC demo desc\n"),
+    (
+      "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x ignored\nEND LIST VAR demo\n",
+    ),
+    ("LIST CMD demo", "BEGIN LIST CMD demo\nCMD demo x\nEND LIST CMD demo\n"),
+    ("GET VAR demo x", "VAR demo x BEFORE\n"),
+  ]
+  let second = [
+    ("GET VAR demo x", "VAR demo x AFTER\n"),
+    ("GET DESC demo x", "DESC demo x VariableAfter\n"),
+    ("GET CMDDESC demo x", "CMDDESC demo x CommandAfter\n"),
+    (
+      "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x ignored\nEND LIST VAR demo\n",
+    ),
+    ("GET UPSDESC demo", "UPSDESC demo desc\n"),
+  ]
+  let expected : @json.Json = {
+    "before": ["BEFORE"],
+    "valid_closed": [true, true, true],
+    "closed_before": true,
+    "connected_after": true,
+    "after": ["AFTER"],
+    "var_desc": "VariableAfter",
+    "cmd_desc": "CommandAfter",
+    "member_equal": true,
+    "device_equal": true,
+  }
+  let observed = @async.with_timeout(10000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        serve(tcp, cert, key, first, requests)
+        let (tcp, _) = server.accept()
+        serve(tcp, cert, key, second, requests)
+      })
+      let (exit, out, err) = @process.collect_output(
+        args[1],
+        [server.addr.port().to_string(), "objects", cert],
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      assert_eq(exit, 0)
+      assert_eq(err.text(), "")
+      assert_eq(@json.parse(out.text()), expected)
+      out.text()
+    })
+  })
+  let after = digest(args[1])
+  assert_eq(before, after)
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "verified STARTTLS reconnect on one Session with existing C++ object handles; local expectation, not official C++ TLS parity",
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "observed": @json.parse(observed),
+      "requests": @json.to_json(requests),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    "PASS: verified TLS reconnect preserves Session and child handles across two connections",
+  )
+}

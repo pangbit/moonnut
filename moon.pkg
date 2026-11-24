@@ -1,11 +1,14 @@
 import {
   "moonbitlang/async",
+  "moonbitlang/async/stdio",
   "moonbitlang/async/socket",
   "moonbitlang/async/tls",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/buffer",
   "moonbitlang/core/debug",
+  "moonbitlang/core/env",
   "moonbitlang/core/string",
+  "moonbitlang/core/ref",
 }
 
 supported_targets = "native"

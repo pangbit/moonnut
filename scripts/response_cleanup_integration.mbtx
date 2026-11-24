@@ -1,0 +1,137 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+// Linux/OpenSSL reference profile. Only disposable read-only loopback replies.
+// Usage: moon run scripts/response_cleanup_integration.mbtx REFERENCE_UPSC MOONNUT_UPSC EVIDENCE_JSON
+#derive(ToJson)
+struct Observation {
+  exit : Int32
+  stdout : String
+  stderr : String?
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  official : Observation
+  moonnut : Observation
+}
+
+///|
+async fn observe(
+  program : String,
+  list : Bool,
+  full_stderr : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        requests.push(tcp.read_until("\n").unwrap())
+        assert_eq(requests[0], "STARTTLS")
+        tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+        requests.push(tcp.read_until("\n").unwrap())
+        tcp.write(
+          if list {
+            "BEGIN LIST UPS\nUPS a \"测试 UPS\"\nEND LIST UPS\n"
+          } else {
+            "\n"
+          },
+        )
+        // Keep the connection open and never answer cleanup LOGOUT.
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+          assert_eq(line, "LOGOUT")
+        }
+      })
+      let endpoint = "127.0.0.1:" + server.addr.port().to_string()
+      let args = if list {
+        ["-L", endpoint]
+      } else {
+        ["demo@" + endpoint, "ups.status"]
+      }
+      let env = { "PATH": "/usr/local/bin:/usr/bin:/bin", "LC_ALL": "C" }
+      let (exit, stdout, stderr) = if full_stderr {
+        let sink = @process.redirect_to_file("/dev/full")
+        defer sink.close()
+        let (code, out) = @process.collect_stdout(
+          program,
+          args,
+          stderr=sink,
+          inherit_env=false,
+          extra_env=env,
+        )
+        (code, out.text(), None)
+      } else {
+        let (code, out, err) = @process.collect_output(
+          program,
+          args,
+          inherit_env=false,
+          extra_env=env,
+        )
+        (code, out.text(), Some(err.text()))
+      }
+      { exit, stdout, stderr, requests, }
+    })
+  })
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 4 else {
+    fail(
+      "expected REFERENCE_UPSC MOONNUT_UPSC EVIDENCE_JSON (Linux/OpenSSL only)",
+    )
+  }
+  let results : Array[Comparison] = []
+  for
+    (label, list, full_stderr) in [
+      ("unicode-captured-stderr", true, false),
+      ("unicode-full-stderr", true, true),
+      ("scalar-empty-reply", false, false),
+    ] {
+    results.push({
+      label,
+      official: observe(args[1], list, full_stderr),
+      moonnut: observe(args[2], list, full_stderr),
+    })
+  }
+  @fs.write_file(
+    args[3],
+    @json.ToJson::to_json(results).stringify(indent=2) + "\n",
+  )
+  for row in results {
+    let list = row.label != "scalar-empty-reply"
+    for result in [row.official, row.moonnut] {
+      assert_eq(result.exit, if list { 0 } else { 1 })
+      assert_eq(result.stdout, if list { "a:  UPS\n" } else { "" })
+      // Both clients use the same GET encoding and no-reply cleanup.
+      let request = if list { "LIST UPS" } else { "GET VAR demo ups.status" }
+      assert_eq(result.requests, ["STARTTLS", request, "LOGOUT"])
+    }
+    if list {
+      assert_eq(row.official.stderr, row.moonnut.stderr)
+    } else {
+      // This protocol-error diagnostic now matches; other IO/TLS errors remain open.
+      assert_eq(row.official.stderr, Some("Error: Protocol error\n"))
+      assert_eq(row.moonnut.stderr, row.official.stderr)
+    }
+    println("PASS: " + row.label + " output, exit and one no-reply LOGOUT")
+  }
+}

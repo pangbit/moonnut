@@ -17,6 +17,51 @@ async fn list_commands(session : @moonnut.Session, ups : String) -> Unit {
 }
 
 ///|
+async fn writable_value(
+  session : @moonnut.Session,
+  ups : String,
+  name : String,
+  operation : String,
+) -> String {
+  session.get_var(ups, name) catch {
+    @moonnut.NutError::Server(_) =>
+      raise CliFailure(operation + ": can't get current value of " + name)
+    error => raise error
+  }
+}
+
+///|
+async fn print_options(
+  session : @moonnut.Session,
+  query : Array[String],
+  heading : String,
+  value_fields : Int32,
+  render : (Array[String]) -> (String, Bool),
+) -> Unit {
+  let mut started = false
+  session.with_list(query, reader => {
+    started = true
+    // upsrw prints the type after its first list read, including an empty list.
+    let mut next = reader.next()
+    println(heading)
+    while next is Some(row) {
+      if row.length() != query.length() + value_fields {
+        raise CliFailure("Error: connection or protocol failure")
+      }
+      let (label, selected) = render(row)
+      println(
+        "Option: \"" + label + "\"" + (if selected { " SELECTED" } else { "" }),
+      )
+      next = reader.next()
+    }
+  }) catch {
+    @moonnut.NutError::UnexpectedEof if !started =>
+      raise CliFailure("Error: Server disconnected")
+    error => raise error
+  }
+}
+
+///|
 async fn enumeration(
   session : @moonnut.Session,
   ups : String,
@@ -24,20 +69,15 @@ async fn enumeration(
   kind : String,
   length : Int64,
 ) -> Unit {
-  let value = session.get_var(ups, name)
-  let values = session.list_enum(ups, name)
-  println("Type: ENUM" + (if kind.is_empty() { "" } else { " " + kind }))
-  if kind == "STRING" {
-    println("Maximum length: " + length.to_string())
+  let value = writable_value(session, ups, name, "do_enum")
+  let heading = match kind {
+    "STRING" => "Type: ENUM STRING\nMaximum length: " + length.to_string()
+    "" => "Type: ENUM"
+    _ => "Type: ENUM " + kind
   }
-  for option in values {
-    println(
-      "Option: \"" +
-      option +
-      "\"" +
-      (if option == value { " SELECTED" } else { "" }),
-    )
-  }
+  print_options(session, ["ENUM", ups, name], heading, 1, row => {
+    (row[3], row[3] == value)
+  })
 }
 
 ///|
@@ -59,21 +99,15 @@ async fn variable_type(
       continue
     }
     if kind.equal_ignore_ascii_case("RANGE") {
-      let value = integer_prefix(session.get_var(ups, name))
-      let ranges = session.list_range(ups, name)
-      println("Type: RANGE NUMBER")
-      for range in ranges {
-        let low = integer_prefix(range.min)
-        let high = integer_prefix(range.max)
-        println(
-          "Option: \"" +
-          low.to_string() +
-          "-" +
-          high.to_string() +
-          "\"" +
-          (if value >= low && value <= high { " SELECTED" } else { "" }),
+      let value = integer_prefix(writable_value(session, ups, name, "do_range"))
+      print_options(session, ["RANGE", ups, name], "Type: RANGE NUMBER", 2, row => {
+        let low = integer_prefix(row[3])
+        let high = integer_prefix(row[4])
+        (
+          low.to_string() + "-" + high.to_string(),
+          value >= low && value <= high,
         )
-      }
+      })
       return
     }
     if kind.length() >= 7 && kind[:7].equal_ignore_ascii_case("STRING:") {
@@ -81,7 +115,7 @@ async fn variable_type(
       if is_enum {
         enumeration(session, ups, name, "STRING", length)
       } else {
-        let value = session.get_var(ups, name)
+        let value = writable_value(session, ups, name, "do_string")
         println("Type: STRING")
         println("Maximum length: " + length.to_string())
         println("Value: " + value)
@@ -92,7 +126,7 @@ async fn variable_type(
       if is_enum {
         enumeration(session, ups, name, "NUMBER", 0L)
       } else {
-        let value = session.get_var(ups, name)
+        let value = writable_value(session, ups, name, "do_number")
         println("Type: NUMBER")
         println("Value: " + value)
       }

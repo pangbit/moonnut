@@ -26,7 +26,7 @@ async test "discovery validates command specific rows and preserves strings" {
     expected="LIST ENUM \"lab\" \"v\"\n",
     fragmented=true,
     client => {
-      assert_eq(client.list_enum("lab", "v"), ["Eco mode", "", "电源 \"A\""])
+      assert_eq(client.list_enum("lab", "v"), ["Eco mode", "", " \"A\""])
     },
   )
   fixture(
@@ -195,7 +195,7 @@ async test "discovery propagates server errors EOF and shared limits" {
 async test "command description preserves text and validates identity" {
   fixture(
     "CMDDESC lab load.off \"Unavailable\"\n",
-    expected="GET CMDDESC \"lab\" \"load.off\"\n",
+    expected="GET CMDDESC lab load.off\n",
     client => {
       assert_eq(
         client.get_command_description("lab", "load.off"),
@@ -206,9 +206,9 @@ async test "command description preserves text and validates identity" {
   for
     response in [
       "CMDDESC other load.off x\n", "CMDDESC lab other x\n", "CMDDESC lab load.off\n",
-      "CMDDESC lab load.off x extra\n", "DESC lab load.off x\n",
+      "DESC lab load.off x\n",
     ] {
-    fixture(response, expected="GET CMDDESC \"lab\" \"load.off\"\n", client => {
+    fixture(response, expected="GET CMDDESC lab load.off\n", client => {
       let rejected = try {
         ignore(client.get_command_description("lab", "load.off"))
         false
@@ -219,20 +219,16 @@ async test "command description preserves text and validates identity" {
       assert_true(rejected)
     })
   }
-  fixture(
-    "ERR CMD-NOT-SUPPORTED\n",
-    expected="GET CMDDESC \"lab\" \"missing\"\n",
-    client => {
-      let rejected = try {
-        ignore(client.get_command_description("lab", "missing"))
-        false
-      } catch {
-        Server("CMD-NOT-SUPPORTED") => true
-        err => raise err
-      }
-      assert_true(rejected)
-    },
-  )
+  fixture("ERR CMD-NOT-SUPPORTED\n", expected="GET CMDDESC lab missing\n", client => {
+    let rejected = try {
+      ignore(client.get_command_description("lab", "missing"))
+      false
+    } catch {
+      Server("CMD-NOT-SUPPORTED") => true
+      err => raise err
+    }
+    assert_true(rejected)
+  })
 }
 
 ///|

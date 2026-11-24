@@ -10,10 +10,31 @@ fn status_flags(value : String) -> Array[String] {
 }
 
 ///|
-/// Offline interpretation only: pass a value already obtained from get_var.
-fn main {
+async fn main {
   let args = @env.args()
-  let raw = if args.length() > 1 { args[1] } else { "OL CHRG" }
+  let raw = if args.length() > 1 && args[1] == "--snapshot" {
+    guard args.length() == 3 else {
+      @stdio.stderr.write("Usage: status --snapshot FILE\n")
+      @env.exit(1)
+    }
+    let text = @fs.read_file(args[2]).text() catch {
+      _ => {
+        @stdio.stderr.write("Could not read the upsc snapshot.\n")
+        @env.exit(1)
+      }
+    }
+    guard @moonnut.status_from_upsc_snapshot(text) is Some(value) else {
+      @stdio.stderr.write(
+        "Expected exactly one ups.status row in the upsc snapshot.\n",
+      )
+      @env.exit(1)
+    }
+    value
+  } else if args.length() > 1 {
+    args[1]
+  } else {
+    "OL CHRG"
+  }
   let flags = status_flags(raw)
   println("raw=" + raw)
   println("flags=" + flags.join(","))

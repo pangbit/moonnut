@@ -141,15 +141,12 @@ async fn query_execute(opt : QueryOptions) -> Unit {
   // Upstream resolves timeout configuration before validating the address.
   let timeout = connect_timeout(opt.connect_timeout)
   let (ups, host, port) = query_endpoint(opt)
-  let session = @moonnut.Client::new(host, port~, connect_timeout_ms=timeout).connect()
-  defer session.close()
-  defer @async.protect_from_cancel(() => {
-    if !session.is_closed() {
-      ignore(session.request_line("LOGOUT")) catch {
-        _ => ()
-      }
-    }
-  })
+  let session = @moonnut.Client::new(host, port~, connect_timeout_ms=timeout).connect() catch {
+    @os_error.OSError(_) as error if error.is_ECONNREFUSED() =>
+      raise CliFailure("Error: Connection failure: Connection refused")
+    error => raise error
+  }
+  defer @async.protect_from_cancel(() => session.disconnect())
   if opt.list || opt.clients || opt.positionals.length() == 1 {
     query_list(session, opt, ups)
   } else {
@@ -157,7 +154,14 @@ async fn query_execute(opt : QueryOptions) -> Unit {
     if !name.contains(".") {
       raise CliFailure("Error: old-style variable names are not supported")
     }
-    println(session.get_var(ups, name))
+    let value = session.get_var(ups, name) catch {
+      @moonnut.NutError::Protocol(_) =>
+        raise CliFailure("Error: Protocol error")
+      @moonnut.NutError::UnexpectedEof =>
+        raise CliFailure("Error: Server disconnected")
+      error => raise error
+    }
+    println(value)
   }
 }
 

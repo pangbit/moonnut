@@ -1,0 +1,183 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  kind : String
+  target : String
+  token : String
+  capacity : Int32
+  mode : String
+  result : Int32
+  value : String
+  always : Int32
+  unique : Int32
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  case : Case
+  exit : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+fn contains(target : String, token : String, result : Int32) -> Case {
+  {
+    kind: "contains",
+    target,
+    token,
+    capacity: 0,
+    mode: "",
+    result,
+    value: "",
+    always: 0,
+    unique: 0,
+  }
+}
+
+///|
+fn add(
+  target : String,
+  token : String,
+  capacity : Int32,
+  mode : String,
+  result : Int32,
+  value : String,
+  always : Int32,
+  unique : Int32,
+) -> Case {
+  { kind: "add", target, token, capacity, mode, result, value, always, unique, }
+}
+
+///|
+fn cases() -> Array[Case] {
+  [
+    contains("OL OB LB", "OB", 1),
+    contains("OL  OB", "OB", 1),
+    contains("XOB", "OB", 0),
+    contains("OL ob", "OB", 0),
+    contains("", "OB", 0),
+    contains("OL", "", 0),
+    contains("A B C", "A B", 1),
+    contains("A  B", "A B", 0),
+    contains("OL\tOB", "OB", 0),
+    contains("A B", "A B", 1),
+    contains("A B C", "B C", 1),
+    contains("A B C", "C", 1),
+    add("", "OB", 3, "", 1, "O", 0, 0),
+    add("", "OB", 4, "", 1, "OB", 0, 0),
+    add("OL", "OB", 6, "", 1, "OL O", 0, 0),
+    add("OL", "OB", 7, "", 1, "OL OB", 0, 0),
+    add("OL", "OB", 5, "", -1, "OL", 0, 0),
+    add("OL", "OL", 1, "", 0, "OL", 0, 0),
+    add("OL", "", 16, "", -2, "OL", 0, 0),
+    add("OL", "   ", 16, "", -2, "OL", 0, 0),
+    add("OL", "OB LB", 16, "", 1, "OL OB LB", 0, 0),
+    add("OL", "OB OB", 16, "", 1, "OL OB", 0, 0),
+    add("A", "B C", 4, "", -1, "A ", 0, 0),
+    add("A", "B", 16, "always", -3, "A", 1, 0),
+    add("A", "B", 16, "unique", -3, "A", 1, 1),
+    add("A", "A", 16, "unique", 0, "A", 1, 0),
+    add("A", "B", 16, "both", -3, "A", 1, 0),
+    add("A", "B", 16, "accept", 1, "A B", 1, 1),
+    add("A", "B C", 16, "accept", 1, "A B C", 2, 2),
+  ]
+}
+
+///|
+async fn observe(
+  case : Case,
+  program : String,
+  reference : Bool,
+) -> Observation {
+  let args : Array[String] = []
+  if case.kind == "contains" {
+    args.push(if reference { "CONTAINS" } else { "contains" })
+    args.push(case.target)
+    args.push(case.token)
+  } else {
+    args.push(if reference { "ADD" } else { "add" })
+    args.push(case.target)
+    args.push(case.token)
+    args.push(case.capacity.to_string())
+    if !case.mode.is_empty() {
+      args.push(case.mode)
+    }
+  }
+  let (exit, stdout, stderr) = @process.collect_output(
+    program,
+    args,
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  { case, exit, stdout: stdout.text(), stderr: stderr.text(), }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  let case = observed.case
+  assert_eq(observed.exit, 0)
+  if case.kind == "contains" {
+    assert_eq(observed.stdout.trim().to_owned(), case.result.to_string())
+  } else {
+    assert_eq(
+      @json.parse(observed.stdout),
+      @json.to_json([
+        case.result.to_string(),
+        case.value,
+        case.always.to_string(),
+        case.unique.to_string(),
+      ]),
+    )
+  }
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected TOKEN_PROBE EVIDENCE_JSON [C_REFERENCE]")
+  }
+  let candidate : Array[Observation] = []
+  let official : Array[Observation] = []
+  for case in cases() {
+    let observed = observe(case, args[1], false)
+    verify(observed, false)
+    candidate.push(observed)
+    if args.length() == 4 {
+      let reference = observe(case, args[3], true)
+      verify(reference, true)
+      official.push(reference)
+    }
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "upscli_str_contains_token and upscli_str_add_unique_token selected boundaries, recursive tokens, capacity and callback acceptance/rejection; no network connection",
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 4 {
+      "PASS: 58 token observations match selected results"
+    } else {
+      "PASS: 29 token local observations; official NOT RUN"
+    },
+  )
+}

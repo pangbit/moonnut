@@ -1,0 +1,168 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  kind : String
+  input : String
+  result : Int32
+  ups : String
+  host : String
+  port : Int32
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  case : Case
+  exit : Int32
+  stdout : String
+  stderr : String
+}
+
+///|
+fn success(
+  kind : String,
+  input : String,
+  ups : String,
+  host : String,
+  port : Int32,
+) -> Case {
+  { kind, input, result: 0, ups, host, port, }
+}
+
+///|
+fn failure(kind : String, input : String) -> Case {
+  { kind, input, result: -1, ups: "", host: "", port: 0, }
+}
+
+///|
+fn cases() -> Array[Case] {
+  [
+    success("name", "demo", "demo", "localhost", 3493),
+    success("name", "demo@example.org", "demo", "example.org", 3493),
+    success("name", "demo@example.org:3494", "demo", "example.org", 3494),
+    success("name", "demo@[::1]", "demo", "::1", 3493),
+    success("name", "demo@[::1]:3494", "demo", "::1", 3494),
+    success("name", "demo@[::1]suffix", "demo", "::1", 3493),
+    success("name", "demo@example.org:3494suffix", "demo", "example.org", 3494),
+    success("name", "demo@example.org: +03494tail", "demo", "example.org", 3494),
+    success("name", "demo@host@other", "demo", "host@other", 3493),
+    failure("name", ""),
+    failure("name", "@host"),
+    failure("name", "demo:3493"),
+    failure("name", "demo@"),
+    failure("name", "demo@host:"),
+    failure("name", "demo@[::1"),
+    failure("name", "demo@host:0"),
+    failure("name", "demo@host:65536"),
+    failure("name", "demo@host:abc"),
+    success("addr", "example.org", "", "example.org", 3493),
+    success("addr", "example.org:3494", "", "example.org", 3494),
+    success("addr", "[::1]", "", "::1", 3493),
+    success("addr", "[::1]:3494", "", "::1", 3494),
+    success("addr", "[::1]suffix", "", "::1", 3493),
+    success("addr", "example.org:3494suffix", "", "example.org", 3494),
+    success("addr", "example.org: +03494tail", "", "example.org", 3494),
+    success("addr", ":3493", "", "3493", 3493),
+    success("addr", "host@other", "", "host@other", 3493),
+    failure("addr", ""),
+    failure("addr", "host:"),
+    failure("addr", "[::1"),
+    failure("addr", "host:0"),
+    failure("addr", "host:65536"),
+    failure("addr", "host:abc"),
+    failure("addr", "host::3493"),
+  ]
+}
+
+///|
+fn expected(case : Case) -> @json.Json {
+  if case.result == 0 {
+    @json.to_json(["0", case.ups, case.host, case.port.to_string()])
+  } else {
+    @json.to_json(["-1"])
+  }
+}
+
+///|
+async fn observe(
+  case : Case,
+  program : String,
+  reference : Bool,
+) -> Observation {
+  let args = if reference {
+    [if case.kind == "name" { "SPLITNAME" } else { "SPLITADDR" }, case.input]
+  } else {
+    [case.kind, case.input]
+  }
+  let (exit, stdout, stderr) = @process.collect_output(
+    program,
+    args,
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  { case, exit, stdout: stdout.text(), stderr: stderr.text(), }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  let case = observed.case
+  assert_eq(observed.exit, 0)
+  let actual = @json.parse(observed.stdout)
+  if case.result == 0 {
+    assert_eq(actual, expected(case))
+  } else {
+    guard actual is @json.Json::Array(values) else {
+      fail("expected endpoint result array")
+    }
+    assert_eq(values[0], @json.Json::string("-1"))
+  }
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected ENDPOINT_PROBE EVIDENCE_JSON [C_REFERENCE]")
+  }
+  let candidate : Array[Observation] = []
+  let official : Array[Observation] = []
+  for case in cases() {
+    let observed = observe(case, args[1], false)
+    verify(observed, false)
+    candidate.push(observed)
+    if args.length() == 4 {
+      let reference = observe(case, args[3], true)
+      verify(reference, true)
+      official.push(reference)
+    }
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "upscli_splitname and upscli_splitaddr selected defaults, host and IPv6 forms, C port prefixes, bracket suffixes and invalid inputs; no network connection",
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 4 {
+      "PASS: 66 endpoint observations match selected split results"
+    } else {
+      "PASS: 33 endpoint local observations; official NOT RUN"
+    },
+  )
+}

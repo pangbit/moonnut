@@ -8,7 +8,21 @@ priv enum Operation {
   ProtocolVersion
   ServerHelp
   Vars(String)
+  AllVarValues(String)
+  CppAllVarValues(String)
+  MultiUpsValues(Array[String])
+  CppMultiUpsValues(Array[String])
   Var(String, String)
+  VarValues(String, String)
+  CppVarValues(String, String)
+  CppUpsDescription(String)
+  CppVarDescription(String, String)
+  CppCommandDescription(String, String)
+  CppUpsNames
+  CppVarNames(String)
+  CppRwVarNames(String)
+  CppCommandNames(String)
+  GetReply(Array[String])
   UpsDescription(String)
   VarDescription(String, String)
   VarType(String, String)
@@ -26,6 +40,27 @@ fn usage() -> Unit {
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
+  )
+  println(
+    "--all-values UPS reads a variable-to-values map; --get-values UPS VARIABLE reads one variable; --get-reply TYPE ARG... reads the full token reply and must be the final option. Put --json before --get-reply.",
+  )
+  println(
+    "--multi-values [UPS...] reads a pipelined device map; it consumes all remaining arguments.",
+  )
+  println(
+    "--get-values-cpp UPS VARIABLE uses the explicit C++ value parser and raw name construction.",
+  )
+  println(
+    "--ups-desc-cpp UPS | --desc-cpp UPS VARIABLE | --cmd-desc-cpp UPS COMMAND reads a C++ first-value description.",
+  )
+  println(
+    "--ups-names-cpp | --var-names-cpp UPS | --rw-names-cpp UPS | --cmd-names-cpp UPS reads a sorted C++ name set.",
+  )
+  println(
+    "--all-values-cpp UPS reads a variable-to-values map using the explicit C++ LIST path.",
+  )
+  println(
+    "--multi-values-cpp [UPS...] reads an explicit C++ pipeline and consumes all remaining arguments.",
   )
 }
 
@@ -105,10 +140,80 @@ async fn main {
           operation_set = true
           index += 2
         }
+        "--all-values-cpp" if !operation_set && index + 1 < args.length() => {
+          operation = CppAllVarValues(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--all-values" if !operation_set && index + 1 < args.length() => {
+          operation = AllVarValues(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--multi-values-cpp" if !operation_set => {
+          operation = CppMultiUpsValues(args[index + 1:].to_owned())
+          operation_set = true
+          index = args.length()
+        }
+        "--multi-values" if !operation_set => {
+          operation = MultiUpsValues(args[index + 1:].to_owned())
+          operation_set = true
+          index = args.length()
+        }
+        "--ups-names-cpp" if !operation_set => {
+          operation = CppUpsNames
+          operation_set = true
+          index += 1
+        }
+        "--var-names-cpp" if !operation_set && index + 1 < args.length() => {
+          operation = CppVarNames(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--rw-names-cpp" if !operation_set && index + 1 < args.length() => {
+          operation = CppRwVarNames(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--cmd-names-cpp" if !operation_set && index + 1 < args.length() => {
+          operation = CppCommandNames(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--ups-desc-cpp" if !operation_set && index + 1 < args.length() => {
+          operation = CppUpsDescription(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--desc-cpp" if !operation_set && index + 2 < args.length() => {
+          operation = CppVarDescription(args[index + 1], args[index + 2])
+          operation_set = true
+          index += 3
+        }
+        "--cmd-desc-cpp" if !operation_set && index + 2 < args.length() => {
+          operation = CppCommandDescription(args[index + 1], args[index + 2])
+          operation_set = true
+          index += 3
+        }
+        "--get-values-cpp" if !operation_set && index + 2 < args.length() => {
+          operation = CppVarValues(args[index + 1], args[index + 2])
+          operation_set = true
+          index += 3
+        }
         "--get" if !operation_set && index + 2 < args.length() => {
           operation = Var(args[index + 1], args[index + 2])
           operation_set = true
           index += 3
+        }
+        "--get-values" if !operation_set && index + 2 < args.length() => {
+          operation = VarValues(args[index + 1], args[index + 2])
+          operation_set = true
+          index += 3
+        }
+        "--get-reply" if !operation_set && index + 1 < args.length() => {
+          operation = GetReply(args[index + 1:].to_owned())
+          operation_set = true
+          index = args.length()
         }
         "--ups-desc" if !operation_set && index + 1 < args.length() => {
           operation = UpsDescription(args[index + 1])
@@ -164,6 +269,60 @@ async fn main {
       password?=@env.get_env_var("MOONNUT_PASSWORD"),
     )
     match operation {
+      CppAllVarValues(ups) =>
+        println(@json.to_json(client.get_all_var_values_cpp(ups)).stringify())
+      CppUpsNames =>
+        println(@json.to_json(client.get_ups_names_cpp()).stringify())
+      CppVarNames(ups) =>
+        println(@json.to_json(client.get_var_names_cpp(ups)).stringify())
+      CppRwVarNames(ups) =>
+        println(@json.to_json(client.get_rw_var_names_cpp(ups)).stringify())
+      CppCommandNames(ups) =>
+        println(@json.to_json(client.get_command_names_cpp(ups)).stringify())
+      CppUpsDescription(ups) =>
+        println(@json.to_json(client.get_ups_description_cpp(ups)).stringify())
+      CppVarDescription(ups, name) =>
+        println(
+          @json.to_json(client.get_var_description_cpp(ups, name)).stringify(),
+        )
+      CppCommandDescription(ups, command) =>
+        println(
+          @json.to_json(client.get_command_description_cpp(ups, command)).stringify(),
+        )
+      CppVarValues(ups, name) => {
+        let values = client.get_var_values_cpp(ups, name)
+        // This extra example format exposes every returned C++ value.
+        println(@json.to_json(values).stringify())
+      }
+      CppMultiUpsValues(devices) =>
+        println(
+          @json.to_json(client.get_multi_ups_var_values_cpp(devices)).stringify(),
+        )
+      MultiUpsValues(devices) => {
+        let values = client.get_multi_ups_var_values(devices)
+        // A nested object preserves the complete value arrays in either mode.
+        println(@json.to_json(values).stringify())
+      }
+      AllVarValues(ups) => {
+        let values = client.get_all_var_values(ups)
+        if json_output {
+          println(@json.to_json(values).stringify())
+        } else {
+          for name, entries in values {
+            println(name + ": " + @json.to_json(entries).stringify())
+          }
+        }
+      }
+      GetReply(query) => {
+        let reply = client.get(query)
+        if json_output {
+          println(@json.to_json(reply).stringify())
+        } else {
+          for token in reply {
+            println(token)
+          }
+        }
+      }
       NumLogins(ups) => {
         let count = client.get_num_logins(ups)
         if json_output {
@@ -286,8 +445,11 @@ async fn main {
           println(types.join(" "))
         }
       }
-      EnumValues(ups, name) => {
-        let values = client.list_enum(ups, name)
+      EnumValues(ups, name) | VarValues(ups, name) => {
+        let values = match operation {
+          VarValues(_, _) => client.get_var_values(ups, name)
+          _ => client.list_enum(ups, name)
+        }
         if json_output {
           println(
             @json.Json::object({
@@ -371,6 +533,10 @@ async fn main {
       }
     }
   } catch {
+    @moonnut.NutError::NoDeviceData => {
+      @stdio.stderr.write("Error: Invalid device\n")
+      @env.exit(1)
+    }
     // Do not echo credentials, arguments or untrusted responses in a CLI error.
     _ => {
       println("Query failed. Check TLS trust, access and server availability.")

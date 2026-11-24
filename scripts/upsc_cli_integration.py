@@ -15,7 +15,7 @@ from cli_reference import semantic_stderr
 BINARY = Path(__file__).resolve().parents[1] / '_build/native/debug/build/cmd/upsc/upsc.exe'
 
 
-def compare_query_cli(official, port, env, password, evidence_dir):
+def compare_query_cli(official, port, env, password, evidence_dir, *, tls_backend):
     assert BINARY.is_file(), 'build cmd/upsc first'
     host = f'127.0.0.1:{port}'
     target = 'demo@' + host
@@ -57,7 +57,7 @@ def compare_query_cli(official, port, env, password, evidence_dir):
         ('missing-port', ['-l', '127.0.0.1:'], 1, '', "upscli_splitaddr: no port specified after ':' separator\n" + invalid_host),
         ('invalid-port', ['demo@127.0.0.1:65536'], 1, '', "upscli_splitaddr: no port specified after ':' separator\n" + invalid_ups),
     ]
-    evidence = {'reference': 'NUT 2.8.4 / Ubuntu package 2.8.4+really-2 / NSS',
+    evidence = {'reference': 'NUT 2.8.4', 'tls_backend': tls_backend,
                 'cases': [], 'known_identity_differences': []}
 
     def compare(label, args, code, stdout, stderr, overrides=None):

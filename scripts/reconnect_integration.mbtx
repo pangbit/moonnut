@@ -1,0 +1,275 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  label : String
+  mode : String
+  connections : Array[Array[(String, String)]]
+  expected : @json.Json
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[Array[String]]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  case : Case
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[Array[String]] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        for i, exchanges in case.connections {
+          let (tcp, _) = server.accept()
+          defer tcp.close()
+          let lines : Array[String] = []
+          requests.push(lines)
+          for (request, reply) in exchanges {
+            let line = tcp.read_until("\n").unwrap()
+            lines.push(line)
+            assert_eq(line, request)
+            // Close the listener before the first query is answered, so a
+            // later reconnect cannot race a still-listening test endpoint.
+            if case.mode == "refused" {
+              server.close()
+            }
+            if !reply.is_empty() {
+              tcp.write(reply)
+            }
+          }
+          if case.mode == "eof" && i == 0 {
+            tcp.close()
+          } else {
+            while tcp.read_until("\n") is Some(line) {
+              lines.push(line)
+            }
+          }
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = if reference {
+        ["127.0.0.1", port, "--reconnect", case.mode]
+      } else {
+        [port, case.mode]
+      }
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  assert_eq(observed.stderr, "")
+  assert_eq(
+    observed.requests,
+    case.connections.map(exchanges => exchanges.map(e => e.0)),
+  )
+  assert_eq(@json.parse(observed.stdout), case.expected)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected PROBE EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let first = ("GET VAR demo x", "VAR demo x BEFORE\n")
+  let after = ("GET VAR demo x", "VAR demo x AFTER\n")
+  let lookup = ("GET UPSDESC demo", "UPSDESC demo desc\n")
+  let variables = (
+    "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x ignored\nEND LIST VAR demo\n",
+  )
+  let commands = (
+    "LIST CMD demo", "BEGIN LIST CMD demo\nCMD demo x\nEND LIST CMD demo\n",
+  )
+  let normal : @json.Json = {
+    "before": ["BEFORE"],
+    "closed_before": true,
+    "connected_after": true,
+    "after": ["AFTER"],
+  }
+  let cases : Array[Case] = [
+    {
+      label: "closed-Session-and-old-device-children-resume-reads",
+      mode: "objects",
+      connections: [
+        [lookup, variables, commands, first],
+        [
+          after,
+          ("GET DESC demo x", "DESC demo x VariableAfter\n"),
+          ("GET CMDDESC demo x", "CMDDESC demo x CommandAfter\n"),
+          variables,
+          lookup,
+        ],
+      ],
+      expected: {
+        "before": ["BEFORE"],
+        "valid_closed": [true, true, true],
+        "closed_before": true,
+        "connected_after": true,
+        "after": ["AFTER"],
+        "var_desc": "VariableAfter",
+        "cmd_desc": "CommandAfter",
+        "member_equal": true,
+        "device_equal": true,
+      },
+    },
+    {
+      label: "disconnect-discards-already-queued-old-reply",
+      mode: "queued",
+      connections: [
+        [("GET VAR demo x", "VAR demo x BEFORE\nVAR demo x STALE\n")],
+        [after],
+      ],
+      expected: normal,
+    },
+    {
+      label: "two-explicit-reconnects-reuse-the-original-target",
+      mode: "repeat",
+      connections: [
+        [("GET VAR demo x", "VAR demo x STEP0\n")],
+        [("GET VAR demo x", "VAR demo x STEP1\n")],
+        [("GET VAR demo x", "VAR demo x STEP2\n")],
+      ],
+      expected: {
+        "connected": [true, false, true, false, true],
+        "values": [["STEP0"], ["STEP1"], ["STEP2"]],
+      },
+    },
+    {
+      label: "read-EOF-then-explicit-reconnect-without-query-replay",
+      mode: "eof",
+      connections: [[("GET VAR demo x", "")], [after]],
+      expected: {
+        "read_failed": true,
+        "closed_before": true,
+        "connected_after": true,
+        "after": ["AFTER"],
+      },
+    },
+    {
+      label: "refused-reconnect-remains-disconnected",
+      mode: "refused",
+      connections: [[first]],
+      expected: {
+        "before": ["BEFORE"],
+        "closed_before": true,
+        "reconnect_failed": true,
+        "connected_after": false,
+      },
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      case,
+      moonnut: observe(args[1], case, false),
+      official: if args.length() == 4 {
+        Some(observe(args[3], case, true))
+      } else {
+        None
+      },
+    })
+  }
+  let after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "explicit same-target reconnect after disconnect/EOF; selected object identity, buffer reset, failure state and no authentication/query replay",
+      "limits": "plaintext loopback; EOF compares failure/state, not error text or unobservable post-EOF cleanup writes; live replacement, cancellation, TLS/timeout policy are local-only regressions",
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  for result in results {
+    if result.official is Some(observed) {
+      verify(result.case, observed)
+    }
+  }
+  println(
+    if args.length() == 4 {
+      "Reference: 5 direct public reconnect observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for result in results {
+    verify(result.case, result.moonnut)
+  }
+  println("PASS: 5 explicit reconnect cases with per-connection request traces")
+}

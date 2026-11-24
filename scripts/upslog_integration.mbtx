@@ -1,0 +1,249 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+let log_format = "%VAR ups.status%|%VAR battery.charge%|%VAR fixture.missing%|%UPSHOST%"
+
+///|
+#derive(ToJson)
+struct Observation {
+  target : String
+  reconnect : Bool
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+  log_contents : String
+}
+
+///|
+async fn observe(
+  program : String,
+  reference : Bool,
+  file_mode : Bool,
+  reconnect~ : Bool = false,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upslog-")
+  defer @fs.rmdir(dir, recursive=true)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let target = "demo@127.0.0.1:" + server.addr.port().to_string()
+  let logfile = dir + "/ups.log"
+  let pidfile = dir + "/upslog.pid"
+  if file_mode {
+    @fs.write_file(logfile, "existing\n")
+  }
+  let requests : Array[String] = []
+  let process_args = [
+    "-s",
+    target,
+    "-l",
+    if file_mode {
+      logfile
+    } else {
+      "-"
+    },
+    "-i",
+    "0",
+    "-d",
+    if reconnect {
+      "3"
+    } else {
+      "2"
+    },
+    "-f",
+    log_format,
+  ]
+  let process_args = if reference {
+    process_args + ["-F", "-p", pidfile]
+  } else {
+    process_args
+  }
+  let (exit, out, err) = @async.with_timeout(6000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (first, _) = server.accept()
+        let mut tcp = first
+        defer tcp.close()
+        assert_eq(tcp.read_until("\n"), Some("STARTTLS"))
+        requests.push("STARTTLS")
+        tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+        for index in 0..<6 {
+          if reconnect && index == 3 {
+            tcp.close()
+            let (next, _) = server.accept()
+            tcp = next
+            assert_eq(tcp.read_until("\n"), Some("STARTTLS"))
+            requests.push("STARTTLS")
+            tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+          }
+          let request = match index % 3 {
+            0 => "GET VAR demo ups.status"
+            1 => "GET VAR demo battery.charge"
+            _ => "GET VAR demo fixture.missing"
+          }
+          let line = tcp.read_until("\n").unwrap()
+          requests.push(line)
+          assert_eq(line, request)
+          match index % 3 {
+            0 =>
+              tcp.write(
+                if index < 3 {
+                  "VAR demo ups.status OL\n"
+                } else {
+                  "VAR demo ups.status OB\n"
+                },
+              )
+            1 =>
+              tcp.write(
+                if index < 3 {
+                  "VAR demo battery.charge 100\n"
+                } else {
+                  "VAR demo battery.charge 80\n"
+                },
+              )
+            _ => tcp.write("ERR VAR-NOT-SUPPORTED\n")
+          }
+        }
+        let line = tcp.read_until("\n").unwrap()
+        requests.push(line)
+        assert_eq(line, "LOGOUT")
+      })
+      @process.collect_output(program, process_args, inherit_env=false, extra_env={
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+      })
+    })
+  })
+  {
+    target,
+    reconnect,
+    args: process_args,
+    exit,
+    stdout: out.text(),
+    stderr: err.text(),
+    requests,
+    log_contents: if file_mode {
+      @fs.read_file(logfile).text()
+    } else {
+      ""
+    },
+  }
+}
+
+///|
+fn verify(
+  observed : Observation,
+  reference : Bool,
+  file_mode : Bool,
+) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  let first = "OL|100|NA|" + observed.target
+  let second = "OB|80|NA|" + observed.target
+  let records = if observed.reconnect {
+    first + "\nNA|NA|NA|" + observed.target + "\n" + second + "\n"
+  } else {
+    first + "\n" + second + "\n"
+  }
+  let startup = "logging status of " +
+    observed.target +
+    " to " +
+    (if file_mode { observed.args[3] } else { "stdout" }) +
+    " (0s intervals)\n"
+  let stdout = if reference &&
+    observed.stdout.has_prefix("Network UPS Tools upslog 2.8.4 release\n") {
+    observed.stdout["Network UPS Tools upslog 2.8.4 release\n".length():].to_owned()
+  } else {
+    observed.stdout
+  }
+  assert_eq(stdout, if file_mode { startup } else { startup + records })
+  if file_mode {
+    assert_eq(observed.log_contents, "existing\n" + records)
+  }
+  let queries : Array[String] = []
+  for _ in 0..<2 {
+    queries.push("GET VAR demo ups.status")
+    queries.push("GET VAR demo battery.charge")
+    queries.push("GET VAR demo fixture.missing")
+  }
+  let expected_requests = if observed.reconnect {
+    ["STARTTLS"] +
+    queries[:3].to_owned() +
+    ["STARTTLS"] +
+    queries[3:].to_owned() +
+    ["LOGOUT"]
+  } else {
+    ["STARTTLS"] + queries + ["LOGOUT"]
+  }
+  assert_eq(observed.requests, expected_requests)
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected UPSLOG EVIDENCE_JSON [OFFICIAL_UPSLOG]")
+  }
+  let candidate_stdout = observe(args[1], false, false)
+  let candidate_file = observe(args[1], false, true)
+  let candidate_reconnect = observe(args[1], false, false, reconnect=true)
+  verify(candidate_stdout, false, false)
+  verify(candidate_file, false, true)
+  verify(candidate_reconnect, false, false)
+  let official_stdout = if args.length() == 4 {
+    Some(observe(args[3], true, false))
+  } else {
+    None
+  }
+  let official_file = if args.length() == 4 {
+    Some(observe(args[3], true, true))
+  } else {
+    None
+  }
+  let official_reconnect = if args.length() == 4 {
+    Some(observe(args[3], true, false, reconnect=true))
+  } else {
+    None
+  }
+  if official_stdout is Some(observed) {
+    verify(observed, true, false)
+  }
+  if official_file is Some(observed) {
+    verify(observed, true, true)
+  }
+  if official_reconnect is Some(observed) {
+    verify(observed, true, false)
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "single-UPS foreground upslog, changed values, NA and EOF recovery across three polls, exact requests, stdout and append-file; official banner/PID and stderr lifecycle output are separate boundaries",
+      "candidate_stdout": candidate_stdout,
+      "candidate_file": candidate_file,
+      "candidate_reconnect": candidate_reconnect,
+      "official_stdout": @json.to_json(official_stdout),
+      "official_file": @json.to_json(official_file),
+      "official_reconnect": @json.to_json(official_reconnect),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 4 {
+      "PASS: 6 upslog observations match selected stdout, log contents and request traces"
+    } else {
+      "PASS: 3 upslog local observations; official NOT RUN"
+    },
+  )
+}

@@ -1,5 +1,9 @@
 import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/stdio",
   "moonbitlang/core/env",
+  "pangbit/moonnut",
 }
 
 pkgtype(kind: "executable")

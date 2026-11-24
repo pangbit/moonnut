@@ -1,0 +1,67 @@
+# Generic GET and variable values / 通用 GET 与变量多值
+
+These APIs belong to the unreleased checkout. The reference is NUT 2.8.4,
+commit `541c2ecf0b2ec33dadb9f40b16acbe39042bd103`:
+[upscli_get](https://github.com/networkupstools/nut/blob/541c2ecf0b2ec33dadb9f40b16acbe39042bd103/clients/upsclient.c#L1385)
+returns all parsed reply tokens after checking the echoed query prefix.
+
+| API on Client and Session | Result |
+| --- | --- |
+| `get(["VAR", ups, name])` | Complete reply tokens, including the server's echoed VAR/UPS/name prefix |
+| `get_var_values(ups, name)` | Every value token after that prefix, in server order |
+| `get_var(ups, name)` | Existing scalar API: first value; missing value raises Protocol |
+| `get_var_type(ups, name)` | Existing TYPE API: all type tokens, including unknown ones |
+
+`get` takes a nonempty array without the GET verb. It validates the echo ignoring
+ASCII case, but returns the original token case. Values remain strings; empty
+strings, duplicates and numeric spellings such as `001.50` are preserved. An
+echo-only reply is valid for `get` and returns an empty vector from
+`get_var_values`; this does not emulate scalar C callers' access beyond the
+returned tokens. Queries with control characters are rejected. Use the dedicated
+tracking methods for replies such as ON/PENDING without an echoed query.
+
+For `VAR demo ups.status "OL CHRG" "" OL`, the three results are:
+
+```text
+get:            ["VAR", "demo", "ups.status", "OL CHRG", "", "OL"]
+get_var_values:  ["OL CHRG", "", "OL"]
+get_var:         "OL CHRG"
+```
+
+`Client` methods open a fresh connection and close immediately after a complete
+reply, including a complete server error. During an established query, an incomplete
+reply or transport failure first attempts no-reply LOGOUT through the existing
+query cleanup, then closes.
+`Session` methods reuse the explicit connection;
+call `disconnect()` for no-reply LOGOUT or `close()` for immediate local close.
+Canonical server errors remain `Server(code)`; a complete server error leaves
+the session usable. Existing limits, deadlines, cancellation and byte-token
+parsing apply to the new APIs too. Neither method sends credentials or LOGIN
+unless the caller configured credentials or explicitly requests LOGIN separately.
+
+The read-only example exposes the new methods:
+
+```sh
+# Use only an authorized server. Explicit verified TLS is shown here.
+moon run examples/query --target native -- ups.example.invalid 3493 --tls --json --get-values demo ups.status
+moon run examples/query --target native -- ups.example.invalid 3493 --tls --json --get-reply TYPE demo ups.model
+```
+
+`--get-reply` consumes all remaining arguments, so place `--json` and transport
+options before it. Its JSON is the full token array; `--get-values` returns
+`{"ups":"demo","name":"ups.status","values":[...]}`. This example format is
+additional to the official CLI interfaces. The default still tries unverified
+TLS and permits plaintext on STARTTLS refusal; use explicit verification as above.
+
+## 中文
+
+新增 `Client`/`Session` 的 `get(query)` 与 `get_var_values(ups, name)`。
+前者返回经回显校验的完整 token 回复，含服务端原始大小写的前缀；后者返回单变量的
+全部值，保留顺序、空串、重复和数值字符串。原 `get_var` 仍取首值且缺值报错，TYPE
+仍保留全部标记。通用查询不含 GET 动词、不得为空；控制字符仍拒绝。无回显前缀的
+tracking 回复继续使用专用 API。Client 自动新建并立即关闭连接，Session 显式复用。
+此处立即关闭指完整回复后；已建立查询中的不完整回复失败会先尝试不等回复的 LOGOUT，再关闭。
+
+上方示例增加 `--get-values` 和 `--get-reply`；后者消耗余下参数，必须放在最后。
+JSON 为本项目示例输出，不是官方 CLI 格式。默认传输仍会尝试不验证证书的 TLS、
+拒绝 STARTTLS 时允许明文；需验证时显式使用 `--tls` 或 `--ca`。

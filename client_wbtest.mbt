@@ -57,12 +57,12 @@ async test "fragmented lists and CRLF" {
 async test "GET VAR validates echoed identifiers" {
   fixture(
     "VAR lab ups.status \"OL CHRG\"\n",
-    expected="GET VAR \"lab\" \"ups.status\"\n",
+    expected="GET VAR lab ups.status\n",
     client => assert_eq(client.get_var("lab", "ups.status"), "OL CHRG"),
   )
   fixture(
     "VAR other ups.status \"OL\"\n",
-    expected="GET VAR \"lab\" \"ups.status\"\n",
+    expected="GET VAR lab ups.status\n",
     client => {
       let rejected = try {
         ignore(client.get_var("lab", "ups.status"))

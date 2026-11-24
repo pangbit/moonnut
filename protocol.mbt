@@ -1,5 +1,6 @@
 ///|
-/// Errors never include credentials or the raw response line.
+/// Built-in errors never include credentials. Raw response lines are excluded
+/// except for the explicit C++ feature-state compatibility query.
 #derive(@debug.Debug)
 pub suberror NutError {
   InvalidArgument(String)
@@ -8,6 +9,10 @@ pub suberror NutError {
   LimitExceeded(String)
   UnexpectedEof
   ConnectionClosed
+  NoDeviceData
+  InvalidDevice
+  InvalidVariable
+  InvalidCommand
 }
 
 ///|
@@ -83,6 +88,26 @@ pub fn quote_argument(value : String) -> String raise NutError {
     out.write_char(ch)
   }
   out.write_char('"')
+  out.to_string()
+}
+
+///|
+/// libupsclient build_cmd quotes only arguments containing an ASCII space.
+/// Reuse the existing escaping/control validation; C buffer truncation remains
+/// a separate boundary from ordinary GET argument encoding.
+fn get_command(query : Array[String]) -> String raise NutError {
+  guard !query.is_empty() else { raise InvalidArgument("empty GET query") }
+  let out = StringBuilder()
+  out.write_string("GET")
+  for arg in query {
+    let encoded = quote_argument(arg)
+    out.write_char(' ')
+    if arg.contains(" ") {
+      out.write_string(encoded)
+    } else {
+      out.write_view(encoded[1:encoded.length() - 1])
+    }
+  }
   out.to_string()
 }
 

@@ -16,8 +16,11 @@ no writes, background polling, hardware control or automatic shutdown policy.
 | `get_var_description(ups, name)` | `GET DESC` | Variable description from the server |
 | `get_var_type(ups, name)` | `GET TYPE` | All type tokens in server order |
 
-Descriptions are server text. Preserve `Unavailable` and localized descriptions;
-do not use a description as a stable identifier. Type tokens may include `RW`,
+[Generic GET and variable value arrays](get-values.md) expose the complete parsed
+reply or all values, while these description methods keep their scalar results.
+
+Descriptions use NUT's byte tokenization; non-ASCII bytes are filtered with
+diagnostics. Preserve `Unavailable`; do not use descriptions as stable identifiers. Type tokens may include `RW`,
 `ENUM`, `STRING:n` (maximum length), `RANGE`, `NUMBER`, and future extensions.
 For example, `RW STRING:32` becomes `["RW", "STRING:32"]`, not one enum value.
 An empty list is valid: the NUT protocol defines an omitted type as numeric.
@@ -26,6 +29,12 @@ fetch enum choices or validate a value from these flags. `get_var` values remain
 strings. `RW` describes the server variable, not this client's capabilities or
 the caller's authorization. No write method is added.
 See [capability discovery](discovery.md) for explicit ENUM/RANGE and command reads.
+
+GET arguments use libupsclient's space-only outer quoting and parseconf escapes.
+Scalar description/value readers use the first value after the echoed prefix,
+allowing additional fields; TYPE returns every value token. Missing scalar values
+remain errors. The [GET batch record](query-cli.md) distinguishes native metadata
+regressions from direct official GET VAR comparisons.
 
 ```sh
 # Only use a server you are authorized to query. Use --tls to require verified TLS.
@@ -49,6 +58,22 @@ moon run examples/status --target native -- "OB LB"
 moon run examples/status --target native -- "OL FUTURE"
 ```
 
+For a migration from NUT, save the successful standard output of a single
+`upsc UPS` variable listing. The same interpreter can read the saved file locally.
+
+```sh
+moon run examples/status --target native -- --snapshot "samples/ups.txt"
+```
+
+The example reads the single `ups.status: ` row, preserves its value and
+unknown flags, and reports an error if the row is missing or repeated.
+
+MoonBit monitoring rules can pass the saved text to
+`@moonnut.status_from_upsc_snapshot(text)`, the same pure function used by the
+example. It returns `None` for a missing or repeated row and `Some("")` for an
+explicitly empty value. Use `@moonnut.str_contains_token(raw, "LB")` to check a
+whole flag. [Offline notification example](upsmon.md#offline-notification-example)
+
 `OL CHRG` means the online and charging flags are present together. `OB LB` means
 on-battery and low-battery flags are present together. The example splits the
 space-separated value, tests exact case-sensitive tokens and keeps the raw value
@@ -59,23 +84,47 @@ prove battery health. Production monitoring must handle query failure, freshness
 other status flags and `ups.alarm` separately. Never base a power-control policy
 on this illustrative example alone.
 
-### Reproduce the checks
+### Run one rule on live and saved samples
 
-Run the README's development commands. `moon test --target native` covers quoted
-and unavailable descriptions, multiple/omitted/unknown types, wrong identifiers,
-malformed shapes, errors, shared limits and exact status tokens.
-`scripts/cli_json_smoke.py` checks all eleven query operations on synthetic loopback
-replies. In isolated Linux, `scripts/upsd_integration.py` uses real `upsd` and
-`dummy-ups` with a virtual UPS. `GET UPSDESC` is compared with official `upsc -L`;
-selected string/numeric variable descriptions and types are compared with
-official **`upsrw -l` in list-only mode**, never `-s`. This is not a write test.
-Pinned PyNUT has no dedicated public APIs for these three metadata queries;
-that coverage is explicitly not claimed. Physical UPS behavior is not tested.
+`session.list_vars(ups)` and `@moonnut.parse_upsc_snapshot(text)` both return
+`Array[Variable]`. The parser keeps row order, duplicate names, empty values
+and the text after the first `: ` separator. Save stdout from one successful
+`upsc UPS` invocation per file. Use the single-status helper above when only
+`ups.status` matters.
 
-References: [NUT protocol](https://networkupstools.org/docs/developer-guide.chunked/net-protocol.html),
-[standard variables](https://networkupstools.org/docs/developer-guide.chunked/apas01.html),
-[upsrw manual](https://networkupstools.org/docs/man/upsrw.html), and
-[comparison baseline](comparison.md).
+The [power events example](../examples/power_events/main.mbt) watches one UPS.
+It prints changes in line power, low battery and alarm text. For example,
+changing `ups.alarm` during a continuing `ALARM` produces a new message.
+It uses one evaluator for both inputs. These example rules cover the uppercase
+flags `OL`, `OB`, `LB` and `ALARM`.
+
+To use the current candidate ZIP in an independent native application, put the
+ZIP in an empty directory and run the following there.
+
+```sh
+mkdir sdk app
+python3 -m zipfile -e pangbit-moonnut-0.1.0.zip sdk
+cp sdk/examples/power_events/main.mbt sdk/examples/power_events/moon.pkg app/
+cat > app/moon.mod <<'EOF'
+name = "local/power-events"
+version = "0.1.0"
+preferred_target = "native"
+import {
+  "pangbit/moonnut@0.1.0",
+  "moonbitlang/async@0.22.4",
+}
+EOF
+moon work init sdk app
+cd app
+printf 'ups.status: OL CHRG\n' > online.txt
+printf 'ups.status: OB LB\n' > battery.txt
+moon run --target native . -- --snapshots online.txt battery.txt battery.txt online.txt
+```
+
+Expected output, one event per line, is `ONBATT`, `LOWBATT`, `ONLINE`.
+To take the same number of samples from a running read-only fixture, use
+`moon run --target native . -- --live HOST:PORT UPS 4` with its host, port
+and UPS name. This takes four successive listings on one connection.
 
 ## 中文
 
@@ -90,7 +139,9 @@ TLS、超时与响应限制，不增加写操作、后台轮询、硬件控制�
 | `get_var_description(ups, name)` | `GET DESC` | 服务端提供的变量描述 |
 | `get_var_type(ups, name)` | `GET TYPE` | 保留顺序的全部类型标记 |
 
-描述是服务端文本，应保留 `Unavailable` 及本地化内容，不能作为稳定标识符。
+[通用 GET 与变量多值](get-values.md)可读取完整 token 回复或单变量全部值；本表描述接口继续返回首值。
+
+描述遵循 NUT 字节分词，非 ASCII 字节会被过滤并输出诊断；保留 `Unavailable`，不能作为稳定标识符。
 类型可含 `RW`、`ENUM`、`STRING:n`（最大长度）、`RANGE`、`NUMBER` 及未来扩展。
 例如 `RW STRING:32` 返回 `["RW", "STRING:32"]`，而不是一个枚举值。空数组合法：
 NUT 协议规定省略类型时默认为数值。未知标记原样保留，不据此自动转换数值、解析范围、
@@ -98,25 +149,28 @@ NUT 协议规定省略类型时默认为数值。未知标记原样保留，不�
 不代表本客户端可写，也不代表调用者获得写入授权。没有新增写接口。
 显式读取 ENUM/RANGE 及命令的接口见[只读能力发现](discovery.md#中文)。
 
+GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 parseconf 转义。
+描述/单值读取取回显前缀后的首个值，允许附加字段；TYPE 返回全部值标记，标量缺值仍报错。
+读取接口见[查询 CLI](query-cli.md)。
+
 上方三条查询命令分别演示 UPS 描述、变量描述、变量类型及 JSON 输出，可加 `--tls` 强制验证 TLS，
 仅可针对已授权的服务器执行。类型 JSON 含 `ups`、`name`、`types` 字段，示例值
 不是任何真实设备的读数。
 
 ### 按多个标记解释状态
 
-上方 `examples/status` 命令完全离线。默认 `OL CHRG` 表示同时包含在线、充电标记；
-`OB LB` 表示同时包含电池供电、低电量标记。示例按空格拆分，精确且区分大小写匹配，
-保留原始值和未知标记，避免把 `NOL` 误认为 `OL`。它只展示四种常见标记，不是完整
-告警解释器。空、未知、矛盾或过期状态不应当作供电正常，没有 `LB` 也不能证明电池
-健康。实际监控还需分别处理查询失败、数据时效、其他状态标记及 `ups.alarm`，不能
-仅凭此教学示例制定电源控制策略。
+迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
+保存的标准输出。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
+缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 
-### 复现验证
+MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snapshot(text)`。
+缺少或重复行返回 `None`，显式空值返回 `Some("")`。可用
+`@moonnut.str_contains_token(raw, "LB")` 判断完整标记。[离线通知示例](upsmon.md#offline-notification-example)
 
-执行 README 的开发命令。MoonBit 测试覆盖引号/不可用描述、多项/省略/未知类型、
-标识不匹配、畸形响应、错误与共用限制，以及状态精确匹配。CLI JSON 脚本使用合成
-回环响应覆盖全部十一种查询操作。隔离 Linux 的真实 `upsd + dummy-ups` 测试仍使用
-虚拟 UPS：将 `GET UPSDESC` 与官方 `upsc -L` 对照，将选定字符串/数值变量的描述和
-类型与官方 **`upsrw -l` 只读列表模式**对照，绝不使用 `-s`，不是写入测试。
-固定版本 PyNUT 没有这三个元信息查询的专用公开 API，不宣称对应覆盖。
-未测试实物 UPS 行为。协议、标准变量、upsrw 手册和固定对照基线链接见上方。
+### 从实时采样与历史快照运行同一条规则
+
+实时的 `session.list_vars(ups)` 和离线的 `@moonnut.parse_upsc_snapshot(text)`
+都返回 `Array[Variable]`，保留行序、重名变量、空值及值中的冒号和空格。
+使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
+输入应为同一台 UPS 各次成功运行 `upsc UPS` 的标准输出，每次保存一份。
+电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。

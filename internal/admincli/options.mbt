@@ -156,51 +156,10 @@ fn integer_prefix(value : String) -> Int64 {
 ///|
 fn endpoint(value : String) -> (String, String, Int32) raise {
   let invalid = "Error: invalid UPS definition.  Required format: upsname[@hostname[:port]]"
-  if value.is_empty() || value.has_prefix("@") {
-    raise CliFailure(invalid)
+  let parsed = @moonnut.split_ups_name(value) catch {
+    _ => raise CliFailure(invalid)
   }
-  match value.split_once("@") {
-    None => {
-      if value.contains(":") {
-        raise CliFailure(invalid)
-      }
-      (value, "localhost", 3493)
-    }
-    Some((ups, address)) => {
-      if address.is_empty() {
-        raise CliFailure(invalid)
-      }
-      let (host, port_text) = if address.has_prefix("[") {
-        match address.find("]") {
-          None => raise CliFailure(invalid)
-          Some(end) => {
-            let suffix = address[end + 1:]
-            (
-              address[1:end].to_owned(),
-              if suffix.has_prefix(":") {
-                Some(suffix[1:].to_owned())
-              } else {
-                None
-              },
-            )
-          }
-        }
-      } else {
-        match address.split_once(":") {
-          Some((host, port)) => (host.to_owned(), Some(port.to_owned()))
-          None => (address.to_owned(), None)
-        }
-      }
-      let port = match port_text {
-        None => 3493L
-        Some(text) => integer_prefix(text)
-      }
-      if host.is_empty() || port < 1L || port > 65535L {
-        raise CliFailure(invalid)
-      }
-      (ups.to_owned(), host, port.to_int())
-    }
-  }
+  (parsed.name, parsed.host, parsed.port)
 }
 
 ///|

@@ -1,0 +1,249 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+}
+----
+
+///|
+#derive(ToJson)
+struct Observation {
+  target : String
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+  messages : Array[String]
+  running : Bool
+}
+
+///|
+async fn expect_request(
+  tcp : @socket.Tcp,
+  expected : String,
+  requests : Array[String],
+) -> Unit {
+  let line = tcp.read_until("\n").unwrap()
+  requests.push(line)
+  assert_eq(line, expected)
+}
+
+///|
+async fn reply_status(
+  tcp : @socket.Tcp,
+  value : String,
+  requests : Array[String],
+) -> Unit {
+  expect_request(tcp, "GET VAR demo ups.status", requests)
+  tcp.write("VAR demo ups.status \"" + value + "\"\n")
+  expect_request(tcp, "GET VAR demo ups.mode.buzzwords", requests)
+  tcp.write("VAR demo ups.mode.buzzwords \"\"\n")
+  expect_request(tcp, "GET VAR demo experimental.ups.mode.buzzwords", requests)
+  tcp.write("VAR demo experimental.ups.mode.buzzwords \"\"\n")
+}
+
+///|
+async fn serve(
+  server : @socket.TcpServer,
+  requests : Array[String],
+  finished : Ref[Bool],
+  cancelled : Ref[Bool],
+) -> Unit {
+  for _ in 0..<2 {
+    let (tcp, _) = server.accept()
+    expect_request(tcp, "STARTTLS", requests)
+    tcp.close()
+  }
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  expect_request(tcp, "STARTTLS", requests)
+  tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+  expect_request(tcp, "USERNAME fixture-user", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "PASSWORD fixture-pass", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "LOGIN demo", requests)
+  tcp.write("OK\n")
+  for value in ["OB", "OB", "OB", "OB LB", "OB LB custom", "OL"] {
+    reply_status(tcp, value, requests)
+  }
+  @async.sleep(20)
+  finished.val = true
+  while !cancelled.val {
+    @async.sleep(1)
+  }
+}
+
+///|
+fn config_text(target : String, notifier : String) -> String {
+  let kinds = [
+    "ONLINE", "ONBATT", "LOWBATT", "COMMOK", "COMMBAD", "NOCOMM", "OTHER", "NOTOTHER",
+  ]
+  "MONITOR " +
+  target +
+  " 1 fixture-user fixture-pass secondary\n" +
+  "MINSUPPLIES 1\nPOLLFREQ 0\nPOLLFREQALERT 0\nDEADTIME 15\nNOCOMMWARNTIME 1\n" +
+  "NOTIFYCMD " +
+  notifier +
+  "\n" +
+  kinds.map(kind => "NOTIFYFLAG " + kind + " EXEC\n").join("")
+}
+
+///|
+async fn observe(
+  program : String,
+  notifier : String,
+  reference : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upsmon-")
+  defer @fs.rmdir(dir, recursive=true)
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let port = reservation.addr.port()
+  reservation.close()
+  let target = "demo@127.0.0.1:" + port.to_string()
+  let config = dir + "/upsmon.conf"
+  let messages = dir + "/messages.txt"
+  let stdout_path = dir + "/stdout.txt"
+  let stderr_path = dir + "/stderr.txt"
+  @fs.write_file(config, config_text(target, notifier))
+  @fs.write_file(messages, "")
+  let stdout = @process.redirect_to_file(stdout_path)
+  let stderr = @process.redirect_to_file(stderr_path)
+  let args = if reference {
+    ["-p", "-f", config, "-F"]
+  } else {
+    ["-f", config, "-F"]
+  }
+  let finished : Ref[Bool] = { val: false, }
+  let cancelled : Ref[Bool] = { val: false, }
+  let requests : Array[String] = []
+  let (exit, running) = @async.with_timeout(15000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let server = @socket.TcpServer(
+          @socket.Addr::parse("127.0.0.1:" + port.to_string()),
+        )
+        defer server.close()
+        serve(server, requests, finished, cancelled)
+      })
+      let process = @process.spawn(
+        group,
+        program,
+        args,
+        inherit_env=false,
+        extra_env={
+          "PATH": "/usr/bin:/bin",
+          "LC_ALL": "C",
+          "MOONNUT_NOTIFY_OUTPUT": messages,
+        },
+        stdout~,
+        stderr~,
+        cancel_handler=@process.hard_cancel(),
+      )
+      while !finished.val {
+        @async.sleep(10)
+      }
+      let running = process.try_wait() is None
+      process.cancel()
+      let exit = process.wait()
+      cancelled.val = true
+      @async.sleep(100)
+      (exit, running)
+    })
+  })
+  stdout.close()
+  stderr.close()
+  {
+    target,
+    args,
+    exit,
+    stdout: @fs.read_file(stdout_path).text(),
+    stderr: @fs.read_file(stderr_path).text(),
+    requests,
+    messages: @fs.read_file(messages)
+    .text()
+    .split("\n")
+    .filter(line => !line.is_empty())
+    .map(line => line.to_owned())
+    .to_array(),
+    running,
+  }
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  assert_true(observed.running)
+  let required = [
+    "STARTTLS", "STARTTLS", "STARTTLS", "USERNAME fixture-user", "PASSWORD fixture-pass",
+    "LOGIN demo",
+  ]
+  for _ in 0..<6 {
+    required.push("GET VAR demo ups.status")
+    required.push("GET VAR demo ups.mode.buzzwords")
+    required.push("GET VAR demo experimental.ups.mode.buzzwords")
+  }
+  let optional = ["GET VAR demo ups.status"]
+  assert_true(
+    observed.requests == required || observed.requests == required + optional,
+  )
+  let actual = observed.messages.copy()
+  actual.sort()
+  let expected = [
+    "Communications with UPS " + observed.target + " lost",
+    "UPS " + observed.target + " is unavailable",
+    "Communications with UPS " + observed.target + " established",
+    "UPS " + observed.target + " on battery",
+    "UPS " + observed.target + " battery is low",
+    "UPS " +
+    observed.target +
+    ": has at least one unclassified status token: [custom]",
+    "UPS " + observed.target + " on line power",
+    "UPS " + observed.target + " has no unclassified status tokens anymore",
+  ]
+  expected.sort()
+  assert_eq(actual, expected)
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+  println("PASS: monitoring state and notification sequence")
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 4 || args.length() == 5 else {
+    fail("expected UPSMON NOTIFY_PROBE EVIDENCE_JSON [OFFICIAL_UPSMON]")
+  }
+  let candidate = observe(args[1], args[2], false)
+  verify(candidate, false)
+  let official = if args.length() == 5 {
+    Some(observe(args[4], args[2], true))
+  } else {
+    None
+  }
+  if official is Some(observed) {
+    verify(observed, true)
+  }
+  @fs.write_file(
+    args[3],
+    @json.Json::object({
+      "scope": "secondary monitoring, initial COMMBAD/NOCOMM, recovery COMMOK, OB/LB/OTHER transitions, EXEC notification recorder; no primary, shutdown, WALL or syslog",
+      "candidate": candidate,
+      "official": @json.to_json(official),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 5 {
+      "PASS: 2 upsmon observations match selected requests and notifications"
+    } else {
+      "PASS: upsmon local observation; official NOT RUN"
+    },
+  )
+}

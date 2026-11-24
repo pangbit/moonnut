@@ -1,0 +1,262 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+#derive(ToJson)
+struct Case {
+  mode : String
+  exchanges : Array[(String, String)]
+  expected : @json.Json
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  case : Case
+  moonnut : Observation
+  official : Observation?
+}
+
+///|
+fn Case::peer_closes(self : Case) -> Bool {
+  self.mode == "eof" ||
+  self.mode == "partial-eof" ||
+  self.mode == "fragment-eof"
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  reference : Bool,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        for (request, reply) in case.exchanges {
+          let line = tcp.read_until("\n").unwrap()
+          requests.push(line)
+          assert_eq(line, request)
+          if !reply.is_empty() {
+            tcp.write(reply)
+          }
+        }
+        if case.peer_closes() {
+          // Full peer close: no claim about cleanup bytes invisible afterward.
+          tcp.close()
+        } else {
+          if case.mode == "progress" {
+            for part in ["A", "B", "C\n"] {
+              @async.sleep(550)
+              tcp.write(part)
+            }
+          }
+          while tcp.read_until("\n") is Some(line) {
+            requests.push(line)
+          }
+        }
+      })
+      let port = server.addr.port().to_string()
+      let args = if reference {
+        ["127.0.0.1", port, "LINE-" + case.mode]
+      } else {
+        [port, case.mode]
+      }
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation) -> Unit raise {
+  assert_eq(observed.exit, 0)
+  assert_eq(observed.stderr, "")
+  let expected = case.exchanges.map(e => e.0)
+  if !case.peer_closes() {
+    expected.push("LOGOUT")
+  }
+  assert_eq(observed.requests, expected)
+  assert_eq(@json.parse(observed.stdout), case.expected)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let fragments = args.get(1) is Some("--fragments")
+  let start = if fragments { 2 } else { 1 }
+  let args = args[start:]
+  guard args.length() == 2 || args.length() == 3 else {
+    fail("expected [--fragments] PROBE EVIDENCE_JSON [NUT_C_REFERENCE]")
+  }
+  let candidate = args[0]
+  let reference = args.get(2)
+  let before = digest(candidate)
+  let reference_before = match reference {
+    Some(program) => Some(digest(program))
+    None => None
+  }
+  let failed : @json.Json = {
+    "failed": true,
+    "closed": true,
+    "subsequent_failed": true,
+  }
+  let fragment_failure : @json.Json = ["AB", "failed", "closed", "read-failed"]
+  let cases : Array[Case] = [
+    {
+      mode: "pipeline",
+      exchanges: [("VER", ""), ("NETVER", "upsd 电源\r\n1.3\n")],
+      expected: ["upsd 电源\r", "1.3"],
+    },
+    {
+      mode: "list",
+      exchanges: [
+        (
+          "LIST VAR demo", "BEGIN LIST VAR demo\nVAR demo x \"A B 电源\"\nEND LIST VAR demo\n",
+        ),
+      ],
+      expected: [
+        "BEGIN LIST VAR demo", "VAR demo x \"A B 电源\"", "END LIST VAR demo",
+      ],
+    },
+    {
+      mode: "raw",
+      exchanges: [
+        ("GET TRACKING", "ON\r\n"),
+        ("GET UNKNOWN", "ERR UNKNOWN-COMMAND\n"),
+        ("VER", "\n"),
+      ],
+      expected: ["ON\r", "ERR UNKNOWN-COMMAND", ""],
+    },
+    { mode: "eof", exchanges: [("VER", "")], expected: failed, },
+    {
+      mode: "partial-eof",
+      exchanges: [("VER", "unfinished")],
+      expected: failed,
+    },
+    { mode: "timeout", exchanges: [("VER", "")], expected: failed, },
+    { mode: "progress", exchanges: [("VER", "")], expected: ["ABC"], },
+    {
+      mode: "closed",
+      exchanges: [],
+      expected: { "send_failed": true, "read_failed": true, "closed": true },
+    },
+    {
+      mode: "fragments",
+      exchanges: [("VER", "ABCD\r\nWXYZ\n\n电源\n")],
+      expected: {
+        "parts": ["", "AB", "CD\r", "WXYZ", "", "", "电源"],
+        "open_zero": "invalid-argument",
+        "closed_zero": "connection-closed",
+      },
+    },
+    {
+      mode: "fragment-eof",
+      exchanges: [("VER", "ABC")],
+      expected: fragment_failure,
+    },
+    {
+      mode: "fragment-timeout",
+      exchanges: [("VER", "ABC")],
+      expected: fragment_failure,
+    },
+  ]
+  let cases = cases.filter(case => case.mode.has_prefix("fragment") == fragments)
+  let results = []
+  for case in cases {
+    results.push({
+      case,
+      moonnut: observe(candidate, case, false),
+      official: match reference {
+        Some(program) => Some(observe(program, case, true))
+        None => None
+      },
+    })
+  }
+  let after = digest(candidate)
+  let reference_after = match reference {
+    Some(program) => Some(digest(program))
+    None => None
+  }
+  @fs.write_file(
+    args[1],
+    @json.Json::object({
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": if fragments {
+        "public C caller-buffer reads and cursor, EOF/timeout after a fragment; only VER and cleanup LOGOUT on loopback"
+      } else {
+        "public C independent line sends/reads, normal pipeline and bounded EOF/timeout state; only read queries and cleanup LOGOUT on loopback"
+      },
+      "limits": "normalized failure/state, not error text; full peer close hides cleanup writes; cancellation/native limits, partial writes and complete IO/TLS are not official-parity claims",
+      "candidate": @json.to_json(candidate),
+      "candidate_sha256_before_run": @json.to_json(before),
+      "candidate_sha256_after_run": @json.to_json(after),
+      "reference": @json.to_json(reference.unwrap_or("NOT RUN")),
+      "reference_sha256_before_run": @json.to_json(reference_before),
+      "reference_sha256_after_run": @json.to_json(reference_after),
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(before, after)
+  assert_eq(reference_before, reference_after)
+  for result in results {
+    if result.official is Some(observed) {
+      verify(result.case, observed)
+    }
+  }
+  println(
+    if reference is Some(_) {
+      "Reference: \{cases.length()} direct public C line IO observations verified"
+    } else {
+      "Reference: NOT RUN"
+    },
+  )
+  for result in results {
+    verify(result.case, result.moonnut)
+  }
+  println(
+    "PASS: \{cases.length()} line IO cases with exact observable request traces",
+  )
+}

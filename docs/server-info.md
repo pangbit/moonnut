@@ -14,6 +14,15 @@ all remaining client gaps. No LOGIN, SET, instant command or FSD is sent.
 | `get_protocol_version()` | `PROTVER` | Explicit alias request; NUT 2.8.4 returns the same version |
 | `get_help()` | `HELP` | Raw text; HELP omits some supported NUT commands |
 
+The C++-compatible `get_device_clients_cpp(ups)` returns the sorted, unique
+addresses registered with one UPS. `list_device_clients_cpp()` discovers UPS
+names with `LIST UPS`, reads each distinct name in UTF-8 byte order with
+`LIST CLIENT`, and returns a map containing the nonempty address sets.
+Map key iteration order is unspecified. Both methods are available on
+`Session` and `Client`. The aggregate uses one connection and stops at the
+first failed list. The fixed reference implements these operations in
+[`TcpClient::listDeviceClients` and `deviceGetClients`](https://github.com/networkupstools/nut/blob/541c2ecf0b2ec33dadb9f40b16acbe39042bd103/clients/nutclient.cpp#L1054-L1084).
+
 ```sh
 # Templates for an explicitly authorized server. --tls requires verified TLS.
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --num-logins demo --json
@@ -28,7 +37,8 @@ JSON count results are `{"ups":"demo","num_logins":0}`; client lists are arrays
 of strings; banner/version/help results are JSON strings. Banner whitespace,
 quotes and `#` are preserved, without tokenizing and reconstructing the line.
 Echoed query tokens use ASCII-insensitive comparison as in libupsclient; returned
-values retain their original case. Requests are still quoted and bounded.
+values retain their original case. GET arguments use the fixed client's
+space-only outer quoting and escapes; response limits remain in effect.
 
 The default transport now follows NUT 2.8.4 official CLIs: try unverified TLS and
 continue in plaintext when the STARTTLS response is not accepted. Credentials can
@@ -49,6 +59,10 @@ equipment is part of these tests. See [comparison](comparison.md) and
 [remaining acceptance items](parity-matrix.md).
 
 ## 中文
+
+`get_device_clients_cpp(ups)` 返回单台 UPS 已登记的客户端地址，按字节排序并去重。
+`list_device_clients_cpp()` 先发现 UPS，再在同一连接上逐台读取，仅返回地址非空的组。
+两者均可通过 Session 或 Client 调用。任一设备查询失败时，聚合调用直接返回错误。
 
 这六项 API 补齐基本无状态读取命令，不代表完整客户端完成；tracking 读取使用[显式持久会话](sessions.md)。调用不会发送 LOGIN、写变量、即时命令或 FSD。
 

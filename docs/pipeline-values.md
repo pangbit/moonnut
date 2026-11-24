@@ -1,0 +1,60 @@
+# Cross-UPS variable reads / 跨 UPS 变量流水线读取
+
+`Client::get_multi_ups_var_values(devices)` and the corresponding `Session`
+method return `Map[String, Map[String, Array[String]]]`: UPS → variable → values.
+The actual aggregate reference is NUT 2.8.4's public C++
+[`getDevicesVariableValues`](https://github.com/networkupstools/nut/blob/541c2ecf0b2ec33dadb9f40b16acbe39042bd103/clients/nutclient.cpp#L966).
+`libupsclient` has individual LIST/line interfaces, not this aggregate API; the
+new comparison therefore calls C++ directly and makes no C aggregate claim.
+The later [explicit C++ pipeline](cpp-pipeline.md) separately covers C++ raw
+encoding, words and frames. This API retains
+the C profile and close-on-failure policy. Subsequent explicit C++
+[semantic recovery](cpp-recovery.md) is confined to that separate entry.
+
+The selected normal and complete-error behavior is:
+
+1. Copy, deduplicate and order selected names by UTF-8 byte lexical order,
+   matching the reference `std::set<std::string>` order for these strings.
+2. Send every `LIST VAR ups` on one connection **before reading the first reply**.
+   The Session lock covers the whole pipeline; other queries cannot interleave.
+3. Read each result in request order. A complete canonical server ERR before
+   BEGIN omits that UPS and continues with the queued responses. A successful
+   empty list still contributes `ups: {}`.
+4. Return all successful device maps. If a nonempty selection has no successful
+   device, raise `NutError::NoDeviceData`, mapping C++'s `NutException("Invalid device")`.
+   Every complete response has been consumed, so an explicit Session remains usable.
+5. An empty selection returns `{}` without connecting or sending anything.
+
+Variable arrays and duplicate variable-name replacement use the single-device collector. Empty values, duplicates, spelling and value
+order survive; map key iteration order remains unspecified rather than C++ sorted
+iteration. Names are encoded by the existing C-profile LIST encoder. Controls are
+rejected before any request; Client validates before connecting. The whole-operation
+deadline applies to the pipeline, while existing row/response limits reset per
+device. Per-read timeouts and cleanup policy are unchanged.
+
+```mbt nocheck
+let client = Client::new("ups.example.invalid", security=Tls)
+let values = client.get_multi_ups_var_values(["backup", "primary", "backup"])
+// One LIST for each distinct UPS; values.get("primary") is its variable map.
+```
+
+The read-only example adds a final `--multi-values [UPS...]` option. Put transport
+and `--json` options before it; the remaining arguments are all device names.
+It prints the nested JSON object in either output mode. An aggregate failure
+prints `Error: Invalid device` to stderr and exits 1, as the reference adapter does.
+
+```sh
+moon run examples/query --target native -- ups.example.invalid 3493 --tls --json --multi-values backup primary
+```
+
+This is an extra example format, not an official CLI. Default transport still
+tries **unverified TLS** and accepts plaintext on STARTTLS refusal, including
+configured credentials; explicit `--tls` above requires certificate verification.
+The tests below use plaintext only and do not establish TLS/default-policy parity.
+
+## 中文
+
+新增 Client/Session 跨 UPS 变量读取：设备名复制、按 UTF-8 字节词典序排序并去重；
+同一连接先发全部 LIST，再按序读回复，返回 UPS → 变量 → 值数组。完整的 BEGIN 前
+ERR 只省略对应 UPS；成功空表仍计入结果。非空选择全部失败时抛 NoDeviceData，
+对应参考的 “Invalid device”；已读完完整回复，可继续使用显式会话。空选择不连接。

@@ -115,14 +115,7 @@ async fn execute(opt : Options, writable : Bool) -> Unit {
     connect_timeout_ms=connect_timeout(opt.connect_timeout),
   )
   let session = client.connect()
-  defer session.close()
-  errdefer @async.protect_from_cancel(() => {
-    if !session.is_closed() {
-      ignore(session.request_line("LOGOUT")) catch {
-        _ => ()
-      }
-    }
-  })
+  defer @async.protect_from_cancel(() => session.disconnect())
   if writable && opt.setvar is None {
     list_writable(session, ups)
   } else if !writable && opt.list {
@@ -180,11 +173,6 @@ async fn execute(opt : Options, writable : Bool) -> Unit {
       )
     }
   }
-  if !session.is_closed() {
-    ignore(session.request_line("LOGOUT")) catch {
-      _ => ()
-    }
-  }
 }
 
 ///|
@@ -221,18 +209,39 @@ pub async fn run(writable~ : Bool) -> Unit {
 
 ///|
 fn server_message(code : String, scalar : Bool) -> String {
+  // NUT 2.8.4 libupsclient upsd_errlist/upscli_strerror. This maps canonical
+  // server codes; raw ERR-prefix matching and local IO errors remain separate.
   match code {
     "UNKNOWN-UPS" => "Unknown UPS"
     "ACCESS-DENIED" => "Access denied"
     "VAR-NOT-SUPPORTED" => "Variable not supported by UPS"
     "DATA-STALE" => "Data stale"
     "DRIVER-NOT-CONNECTED" => "Driver not connected"
+    "PASSWORD-REQUIRED" => "Password required"
+    "PASSWORD-INCORRECT" => "Password incorrect"
+    "MISSING-ARGUMENT" => "Missing argument"
+    "VAR-UNKNOWN" => "Variable unknown"
+    "ALREADY-LOGGED-IN" => "Already logged in"
+    "ALREADY-SET-PASSWORD" => "Already set password"
+    "UNKNOWN-TYPE" => "Unknown variable type"
+    "UNKNOWN-VAR" => "Unknown variable"
+    "READONLY" => "Read-only variable"
+    "TOO-LONG" => "New value is too long"
+    "INVALID-VALUE" => "Invalid value for variable"
+    "SET-FAILED" => "Set command failed"
+    "UNKNOWN-INSTCMD" => "Unknown instant command"
+    "INSTCMD-FAILED" => "Instant command failed"
+    "CMD-NOT-SUPPORTED" => "Instant command not supported"
+    "INVALID-USERNAME" => "Invalid username"
+    "ALREADY-SET-USERNAME" => "Already set username"
+    "INVALID-PASSWORD" => "Invalid password"
+    "USERNAME-REQUIRED" => "Username required"
     "UNKNOWN-COMMAND" =>
       if scalar {
         "variable unknown (old upsd detected)"
       } else {
         "upsd is too old to support this query"
       }
-    _ => code
+    _ => "Unknown error"
   }
 }

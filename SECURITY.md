@@ -10,6 +10,10 @@ resource limits are validated, but secrets in process memory are not guaranteed
 to be zeroized. Minimum TLS versions and cipher policy follow the underlying TLS
 library; this client does not independently enforce a TLS 1.2/1.3 minimum.
 No real hardware certification or security audit is claimed.
+The explicit `is_feature_enabled_cpp` compatibility query includes the valid UTF-8
+state reply in its `Protocol` error; do not log it for an untrusted server. C++ LIST
+semantic errors can leave unread rows in an open Session, so an open socket does
+not prove response alignment. Use the ordinary C-profile APIs for strict cleanup.
 
 For a suspected vulnerability, contact the repository maintainer privately using
 the contact route on their public profile. Do not open a public issue containing
@@ -20,6 +24,9 @@ secrets, private endpoints or an uncoordinated exploit. Use synthetic reproducti
 包括凭据。显式使用 Tls/TlsCaFile 或 --tls/--ca 可要求验证；握手失败不会回退。项目校验响应与资源上限，但不保证进程中秘密内存安全清零。
 最低 TLS 版本及算法策略继承底层库，当前未额外强制 TLS 1.2/1.3 最低版本。
 不宣称通过真实硬件认证或安全审计。
+明确的 `is_feature_enabled_cpp` 兼容查询会将有效 UTF-8 状态响应包含在 `Protocol`
+错误中，不要针对不可信服务端记录该错误。C++ LIST 语义错误可能在打开的 Session
+中留下未读行，socket 打开不证明响应对齐；需要严格清理时使用普通 C-profile API。
 
 发现疑似漏洞请通过维护者公开个人资料中的联系方式私下联系。不要在公开 issue 中
 贴出秘密、私有端点或未协调披露的利用方式。请使用合成复现。

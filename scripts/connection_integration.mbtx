@@ -1,0 +1,71 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 else { fail("expected QUERY_CLI EVIDENCE_JSON") }
+  let ipv6 = @socket.TcpServer(@socket.Addr::parse("[::1]:0"))
+  let requests : Array[String] = []
+  let observed = @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        defer ipv6.close()
+        let (tcp, _) = ipv6.accept()
+        defer tcp.close()
+        let line = tcp.read_until("\n").unwrap()
+        requests.push(line)
+        assert_eq(line, "LIST UPS")
+        tcp.write("BEGIN LIST UPS\nUPS demo Loopback\nEND LIST UPS\n")
+        assert_eq(tcp.read_some(), None)
+      })
+      @process.collect_output(
+        args[1],
+        ["::1", ipv6.addr.port().to_string(), "--plaintext"],
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+    })
+  })
+  assert_eq(observed.0, 0)
+  assert_eq(observed.1.text(), "demo\tLoopback\n")
+  assert_eq(observed.2.text(), "")
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let refused_port = reservation.addr.port()
+  reservation.close()
+  let refused = @process.collect_output(
+    args[1],
+    ["127.0.0.1", refused_port.to_string(), "--plaintext"],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_true(refused.0 != 0)
+  assert_eq(
+    refused.1.text(),
+    "Query failed. Check TLS trust, access and server availability.\n",
+  )
+  assert_eq(refused.2.text(), "")
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "scope": "actual IPv6 loopback LIST UPS and deterministic refused localhost port; local expectations, no external DNS or device",
+      "ipv6_exit": @json.to_json(observed.0),
+      "ipv6_stdout": @json.to_json(observed.1.text()),
+      "requests": @json.to_json(requests),
+      "refused_exit": @json.to_json(refused.0),
+      "refused_stdout": @json.to_json(refused.1.text()),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    "PASS: IPv6 loopback query and refused-port failure with redacted output",
+  )
+}

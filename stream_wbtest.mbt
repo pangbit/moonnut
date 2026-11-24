@@ -47,37 +47,45 @@ async test "list rows arrive before END and scoped readers cannot escape" {
 ///|
 async test "streaming preserves partial rows and closes on read or callback failure" {
   for tail in ["ERR DATA-STALE", "WRONG prefix"] {
-    session_fixture([("LIST UPS", "BEGIN LIST UPS\nUPS demo name\n" + tail)], session => {
-      let seen : Array[String] = []
-      let failed = try {
-        session.with_list(["UPS"], reader => {
-          while reader.next() is Some(row) {
-            seen.push(row[1])
-          }
-        })
-        false
-      } catch {
-        Server(_) | Protocol(_) => true
-        error => raise error
-      }
-      assert_true(failed)
-      assert_eq(seen, ["demo"])
-      assert_true(session.is_closed())
-    })
+    session_fixture(
+      [("LIST UPS", "BEGIN LIST UPS\nUPS demo name\n" + tail)],
+      disconnect=true,
+      session => {
+        let seen : Array[String] = []
+        let failed = try {
+          session.with_list(["UPS"], reader => {
+            while reader.next() is Some(row) {
+              seen.push(row[1])
+            }
+          })
+          false
+        } catch {
+          Server(_) | Protocol(_) => true
+          error => raise error
+        }
+        assert_true(failed)
+        assert_eq(seen, ["demo"])
+        assert_true(session.is_closed())
+      },
+    )
   }
   for abort in [false, true] {
-    session_fixture([("LIST UPS", "BEGIN LIST UPS\nUPS demo name")], session => {
-      session.with_list(["UPS"], reader => {
-        ignore(reader.next())
-        if abort {
-          raise Protocol("callback failure")
+    session_fixture(
+      [("LIST UPS", "BEGIN LIST UPS\nUPS demo name")],
+      disconnect=true,
+      session => {
+        session.with_list(["UPS"], reader => {
+          ignore(reader.next())
+          if abort {
+            raise Protocol("callback failure")
+          }
+        }) catch {
+          Protocol(_) => ()
+          error => raise error
         }
-      }) catch {
-        Protocol(_) => ()
-        error => raise error
-      }
-      assert_true(session.is_closed())
-    })
+        assert_true(session.is_closed())
+      },
+    )
   }
 }
 
@@ -108,6 +116,7 @@ async test "list start errors recover and limits still bound streaming" {
       ),
     ],
     max_rows=1,
+    disconnect=true,
     session => {
       let seen : Array[String] = []
       let limited = try {
@@ -145,6 +154,7 @@ async test "cancelling a streaming read closes the session without replay" {
         defer tcp.close()
         assert_eq(tcp.read_until("\n"), Some("LIST UPS"))
         tcp.write("BEGIN LIST UPS\n")
+        assert_eq(tcp.read_until("\n"), Some("LOGOUT"))
         assert_eq(tcp.read_some(), None)
       })
       let session = client.connect()

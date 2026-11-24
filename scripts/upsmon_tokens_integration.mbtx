@@ -1,0 +1,501 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+}
+----
+
+///|
+#derive(ToJson)
+struct Poll {
+  status : String
+  alarm : String?
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  name : String
+  targets : Array[String]
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[Array[String]]
+  messages : Array[String]
+  running : Bool
+  polls : Array[Array[Poll]]
+}
+
+///|
+fn poll(status : String, alarm~ : String? = None) -> Poll {
+  { status, alarm, }
+}
+
+///|
+fn single_steps(name : String) -> Array[Poll] {
+  match name {
+    "early-clearing" =>
+      [
+        poll("CAL OFF BYPASS ALARM OVER TRIM BOOST ECO LB", alarm=Some("first")),
+        poll(
+          "cal off bypass alarm over trim boost eco lb",
+          alarm=Some("second"),
+        ),
+        poll("OL XCAL XOFF XBYPASS XALARM XOVER XTRIM XBOOST XECO"),
+      ]
+    "line-token-order" => [poll("OL OB"), poll("OL OB OL")]
+    "other-order" =>
+      [
+        poll("OL CuStOm dup alpha dup"),
+        poll("OL custom dup alpha dup"),
+        poll("OL custom dup alpha dup beta"),
+        poll("OL beta custom dup alpha dup"),
+      ]
+    _ => abort("unknown single-target scenario")
+  }
+}
+
+///|
+fn multi_steps(alarm : String) -> Array[Poll] {
+  [
+    poll("ALARM", alarm=Some(alarm)),
+    poll("ALARM", alarm=Some(alarm)),
+    poll("OL"),
+  ]
+}
+
+///|
+fn message(target : String, suffix : String) -> String {
+  "UPS " + target + suffix
+}
+
+///|
+fn extended_messages(target : String, alarm : String) -> Array[String] {
+  [
+    message(target, ": calibration in progress"),
+    message(target, ": administratively OFF or asleep"),
+    message(target, ": on bypass (powered, not protecting)"),
+    message(target, ": one or more active alarms: [" + alarm + "]"),
+    message(target, ": overloaded"),
+    message(target, ": trimming incoming voltage"),
+    message(target, ": boosting incoming voltage"),
+    message(target, ": in ECO mode (as defined by vendor)"),
+    message(target, " battery is low"),
+  ]
+}
+
+///|
+fn expected_messages(name : String, targets : Array[String]) -> Array[String] {
+  match name {
+    "early-clearing" => {
+      let target = targets[0]
+      let clearing = [
+        ": calibration finished", ": no longer administratively OFF or asleep", ": no longer on bypass",
+        " is no longer in an alarm state (no active alarms)", ": no longer overloaded",
+        ": no longer trimming incoming voltage", ": no longer boosting incoming voltage",
+        ": no longer in ECO mode",
+      ]
+      extended_messages(target, "first") +
+      clearing.map(suffix => message(target, suffix)) +
+      extended_messages(target, "second") +
+      [
+        message(
+          target, ": has at least one unclassified status token: [XCAL XOFF XBYPASS XALARM XOVER XTRIM XBOOST XECO]",
+        ),
+      ]
+    }
+    "line-token-order" =>
+      [
+        message(targets[0], " on battery"),
+        message(targets[0], " on line power"),
+        message(targets[0], " on battery"),
+        message(targets[0], " on line power"),
+      ]
+    "other-order" =>
+      [
+        message(
+          targets[0],
+          ": has at least one unclassified status token: [CuStOm dup alpha dup]",
+        ),
+        message(
+          targets[0],
+          ": has at least one unclassified status token: [custom dup alpha dup beta]",
+        ),
+      ]
+    "multi-alarm" =>
+      [
+        message(targets[0], ": one or more active alarms: [first]"),
+        message(targets[1], ": one or more active alarms: [second]"),
+        message(targets[0], ": one or more active alarms: [first]"),
+        message(targets[1], ": one or more active alarms: [second]"),
+        message(
+          targets[0],
+          " is no longer in an alarm state (no active alarms)",
+        ),
+        message(
+          targets[1],
+          " is no longer in an alarm state (no active alarms)",
+        ),
+      ]
+    _ => abort("unknown scenario")
+  }
+}
+
+///|
+fn has_alarm(status : String) -> Bool {
+  status.split(" ").any(token => token.equal_ignore_ascii_case("ALARM"))
+}
+
+///|
+async fn expect_request(
+  tcp : @socket.Tcp,
+  expected : String,
+  requests : Array[String],
+) -> Unit {
+  let line = tcp.read_until("\n").unwrap()
+  requests.push(line)
+  assert_eq(line, expected)
+}
+
+///|
+async fn authenticate(
+  tcp : @socket.Tcp,
+  ups : String,
+  requests : Array[String],
+) -> Unit {
+  expect_request(tcp, "STARTTLS", requests)
+  tcp.write("ERR FEATURE-NOT-SUPPORTED\n")
+  expect_request(tcp, "USERNAME fixture-user", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "PASSWORD fixture-pass", requests)
+  tcp.write("OK\n")
+  expect_request(tcp, "LOGIN " + ups, requests)
+  tcp.write("OK\n")
+}
+
+///|
+async fn reply_poll(
+  tcp : @socket.Tcp,
+  ups : String,
+  step : Poll,
+  requests : Array[String],
+) -> Unit {
+  expect_request(tcp, "GET VAR " + ups + " ups.status", requests)
+  tcp.write("VAR " + ups + " ups.status \"" + step.status + "\"\n")
+  expect_request(tcp, "GET VAR " + ups + " ups.mode.buzzwords", requests)
+  tcp.write("VAR " + ups + " ups.mode.buzzwords \"\"\n")
+  expect_request(
+    tcp,
+    "GET VAR " + ups + " experimental.ups.mode.buzzwords",
+    requests,
+  )
+  tcp.write("VAR " + ups + " experimental.ups.mode.buzzwords \"\"\n")
+  if has_alarm(step.status) {
+    expect_request(tcp, "GET VAR " + ups + " ups.alarm", requests)
+    match step.alarm {
+      Some(value) => tcp.write("VAR " + ups + " ups.alarm \"" + value + "\"\n")
+      None => tcp.write("ERR VAR-NOT-SUPPORTED\n")
+    }
+  }
+}
+
+///|
+async fn finish(finished : Ref[Bool], cancelled : Ref[Bool]) -> Unit {
+  @async.sleep(20)
+  finished.val = true
+  while !cancelled.val {
+    @async.sleep(1)
+  }
+}
+
+///|
+async fn serve_single(
+  server : @socket.TcpServer,
+  steps : Array[Poll],
+  requests : Array[String],
+  finished : Ref[Bool],
+  cancelled : Ref[Bool],
+) -> Unit {
+  let (tcp, _) = server.accept()
+  defer tcp.close()
+  authenticate(tcp, "demo", requests)
+  for step in steps {
+    reply_poll(tcp, "demo", step, requests)
+  }
+  finish(finished, cancelled)
+}
+
+///|
+async fn serve_multi(
+  server : @socket.TcpServer,
+  polls : Array[Array[Poll]],
+  requests : Array[Array[String]],
+  finished : Ref[Bool],
+  cancelled : Ref[Bool],
+) -> Unit {
+  let (first, _) = server.accept()
+  defer first.close()
+  authenticate(first, "one", requests[0])
+  reply_poll(first, "one", polls[0][0], requests[0])
+  let (second, _) = server.accept()
+  defer second.close()
+  authenticate(second, "two", requests[1])
+  reply_poll(second, "two", polls[1][0], requests[1])
+  for index in 1..<polls[0].length() {
+    reply_poll(first, "one", polls[0][index], requests[0])
+    reply_poll(second, "two", polls[1][index], requests[1])
+  }
+  finish(finished, cancelled)
+}
+
+///|
+fn config_text(
+  name : String,
+  targets : Array[String],
+  notifier : String,
+) -> String {
+  let kinds = if name == "multi-alarm" {
+    ["ALARM", "NOTALARM"]
+  } else {
+    [
+      "ONLINE", "ONBATT", "LOWBATT", "OTHER", "NOTOTHER", "CAL", "NOTCAL", "OFF",
+      "NOTOFF", "BYPASS", "NOTBYPASS", "ALARM", "NOTALARM", "OVER", "NOTOVER", "TRIM",
+      "NOTTRIM", "BOOST", "NOTBOOST", "ECO", "NOTECO",
+    ]
+  }
+  let monitors = if name == "multi-alarm" {
+    "MONITOR " +
+    targets[0] +
+    " 1 fixture-user fixture-pass secondary\n" +
+    "MONITOR " +
+    targets[1] +
+    " 1 fixture-user fixture-pass secondary\n"
+  } else {
+    "MONITOR " + targets[0] + " 1 fixture-user fixture-pass secondary\n"
+  }
+  monitors +
+  "MINSUPPLIES 1\nPOLLFREQ 0\nPOLLFREQALERT 0\nDEADTIME 15\nNOCOMMWARNTIME 1\nRBWARNTIME 1\n" +
+  "NOTIFYCMD " +
+  notifier +
+  "\n" +
+  kinds.map(kind => "NOTIFYFLAG " + kind + " EXEC\n").join("")
+}
+
+///|
+async fn read_messages(path : String) -> Array[String] {
+  @fs.read_file(path)
+  .text()
+  .split("\n")
+  .filter(line => !line.is_empty())
+  .map(line => line.to_owned())
+  .to_array()
+}
+
+///|
+async fn observe(
+  name : String,
+  program : String,
+  notifier : String,
+  reference : Bool,
+) -> Observation {
+  let dir = @fs.tmpdir(prefix="moonnut-upsmon-tokens-")
+  defer @fs.rmdir(dir, recursive=true)
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let port = reservation.addr.port()
+  reservation.close()
+  let targets = if name == "multi-alarm" {
+    ["one@127.0.0.1:" + port.to_string(), "two@127.0.0.1:" + port.to_string()]
+  } else {
+    ["demo@127.0.0.1:" + port.to_string()]
+  }
+  let polls = if name == "multi-alarm" {
+    [multi_steps("first"), multi_steps("second")]
+  } else {
+    [single_steps(name)]
+  }
+  let config = dir + "/upsmon.conf"
+  let messages = dir + "/messages.txt"
+  let stdout_path = dir + "/stdout.txt"
+  let stderr_path = dir + "/stderr.txt"
+  @fs.write_file(config, config_text(name, targets, notifier))
+  @fs.write_file(messages, "")
+  let stdout = @process.redirect_to_file(stdout_path)
+  let stderr = @process.redirect_to_file(stderr_path)
+  let args = if reference {
+    ["-p", "-f", config, "-F"]
+  } else {
+    ["-f", config, "-F"]
+  }
+  let finished : Ref[Bool] = { val: false, }
+  let cancelled : Ref[Bool] = { val: false, }
+  let requests : Array[Array[String]] = if name == "multi-alarm" {
+    [[], []]
+  } else {
+    [[]]
+  }
+  let (exit, running) = @async.with_timeout(20000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let server = @socket.TcpServer(
+          @socket.Addr::parse("127.0.0.1:" + port.to_string()),
+        )
+        defer server.close()
+        if name == "multi-alarm" {
+          serve_multi(server, polls, requests, finished, cancelled)
+        } else {
+          serve_single(server, polls[0], requests[0], finished, cancelled)
+        }
+      })
+      let process = @process.spawn(
+        group,
+        program,
+        args,
+        inherit_env=false,
+        extra_env={
+          "PATH": "/usr/bin:/bin",
+          "LC_ALL": "C",
+          "MOONNUT_NOTIFY_OUTPUT": messages,
+        },
+        stdout~,
+        stderr~,
+        cancel_handler=@process.hard_cancel(),
+      )
+      while !finished.val {
+        @async.sleep(10)
+      }
+      let expected = expected_messages(name, targets).length()
+      let mut waited = 0
+      while waited < 5000 && read_messages(messages).length() < expected {
+        @async.sleep(20)
+        waited += 20
+      }
+      let running = process.try_wait() is None
+      process.cancel()
+      let exit = process.wait()
+      cancelled.val = true
+      @async.sleep(100)
+      (exit, running)
+    })
+  })
+  stdout.close()
+  stderr.close()
+  {
+    name,
+    targets,
+    args,
+    exit,
+    stdout: @fs.read_file(stdout_path).text(),
+    stderr: @fs.read_file(stderr_path).text(),
+    requests,
+    messages: read_messages(messages),
+    running,
+    polls,
+  }
+}
+
+///|
+fn expected_requests(ups : String, polls : Array[Poll]) -> Array[String] {
+  let required = [
+    "STARTTLS",
+    "USERNAME fixture-user",
+    "PASSWORD fixture-pass",
+    "LOGIN " + ups,
+  ]
+  for step in polls {
+    required.push("GET VAR " + ups + " ups.status")
+    required.push("GET VAR " + ups + " ups.mode.buzzwords")
+    required.push("GET VAR " + ups + " experimental.ups.mode.buzzwords")
+    if has_alarm(step.status) {
+      required.push("GET VAR " + ups + " ups.alarm")
+    }
+  }
+  required
+}
+
+///|
+fn verify(observed : Observation, reference : Bool) -> Unit raise {
+  if !observed.running {
+    println("early exit: " + observed.exit.to_string())
+    println(observed.stderr)
+    println(observed.messages.join(" | "))
+  }
+  assert_true(observed.running)
+  let first = expected_requests(
+    if observed.name == "multi-alarm" {
+      "one"
+    } else {
+      "demo"
+    },
+    observed.polls[0],
+  )
+  let optional = [
+    "GET VAR " +
+    (if observed.name == "multi-alarm" { "one" } else { "demo" }) +
+    " ups.status",
+  ]
+  assert_true(
+    observed.requests[0] == first || observed.requests[0] == first + optional,
+  )
+  if observed.name == "multi-alarm" {
+    assert_eq(observed.requests[1], expected_requests("two", observed.polls[1]))
+  }
+  let actual = observed.messages.copy()
+  actual.sort()
+  let expected = expected_messages(observed.name, observed.targets)
+  expected.sort()
+  if actual != expected {
+    println(observed.stderr)
+  }
+  assert_eq(actual, expected)
+  if !reference {
+    assert_eq(observed.stderr, "")
+  }
+  println("PASS: " + observed.name)
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 4 || args.length() == 5 else {
+    fail("expected UPSMON NOTIFY_PROBE EVIDENCE_JSON [OFFICIAL_UPSMON]")
+  }
+  let names = [
+    "early-clearing", "line-token-order", "other-order", "multi-alarm",
+  ]
+  let candidate : Array[Observation] = []
+  for name in names {
+    let observed = observe(name, args[1], args[2], false)
+    verify(observed, false)
+    candidate.push(observed)
+  }
+  let official : Array[Observation] = []
+  if args.length() == 5 {
+    for name in names {
+      let observed = observe(name, args[4], args[2], true)
+      verify(observed, true)
+      official.push(observed)
+    }
+  }
+  @fs.write_file(
+    args[3],
+    @json.Json::object({
+      "scope": "case-sensitive early clearing with case-insensitive token processing, OL/OB input order, OTHER input order and duplicates with unique state, process-wide ALARM text history across two secondary targets; no primary, critical evaluation, FSD or shutdown action",
+      "candidate": candidate,
+      "official": official,
+    }).stringify(indent=2) +
+    "\n",
+  )
+  println(
+    if args.length() == 5 {
+      "PASS: 8 upsmon token observations match selected requests and notifications"
+    } else {
+      "PASS: 4 upsmon token local observations; official NOT RUN"
+    },
+  )
+}

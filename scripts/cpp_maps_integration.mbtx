@@ -1,0 +1,327 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/process",
+  "moonbitlang/async@0.22.4/socket",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct Case {
+  label : String
+  ups : String
+  request : String
+  reply : String
+  values : Map[String, Array[String]]
+  error : String?
+  incomplete : Bool
+  c_values : Map[String, Array[String]]?
+}
+
+///|
+#derive(ToJson)
+struct Observation {
+  args : Array[String]
+  exit : Int32
+  stdout : String
+  stderr : String
+  requests : Array[String]
+}
+
+///|
+#derive(ToJson)
+struct Comparison {
+  label : String
+  request : String
+  reply : String
+  expected : Map[String, Array[String]]
+  error : String?
+  incomplete : Bool
+  c_expected : Map[String, Array[String]]?
+  moonnut_cpp : Observation
+  official_cpp : Observation?
+  existing_c_profile : Observation?
+}
+
+///|
+async fn digest(program : String) -> String {
+  let (exit, out, err) = @process.collect_output(
+    "/usr/bin/openssl",
+    ["dgst", "-sha256", program],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+  )
+  assert_eq(exit, 0)
+  assert_eq(err.text(), "")
+  out.text()
+}
+
+///|
+async fn observe(
+  program : String,
+  case : Case,
+  profile : String,
+) -> Observation {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let requests : Array[String] = []
+  @async.with_timeout(5000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        requests.push(tcp.read_until("\n").unwrap())
+        assert_eq(requests[0], case.request)
+        tcp.write(case.reply)
+        while tcp.read_until("\n") is Some(line) {
+          requests.push(line)
+        }
+      })
+      let args = ["127.0.0.1", server.addr.port().to_string()] +
+        (match profile {
+          "reference" => [case.ups]
+          "c" => ["--plaintext", "--json", "--all-values", case.ups]
+          _ => ["--plaintext", "--json", "--all-values-cpp", case.ups]
+        })
+      let (exit, out, err) = @process.collect_output(
+        program,
+        args,
+        inherit_env=false,
+        extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
+      )
+      { args, exit, stdout: out.text(), stderr: err.text(), requests, }
+    })
+  })
+}
+
+///|
+fn verify(case : Case, observed : Observation, reference : Bool) -> Unit raise {
+  let requests = [case.request]
+  assert_eq(observed.requests, requests)
+  if case.error is Some(message) {
+    assert_eq(observed.exit, 1)
+    if reference {
+      assert_eq(observed.stdout, "")
+      assert_eq(observed.stderr, "Error: " + message + "\n")
+    } else {
+      assert_eq(
+        observed.stdout,
+        "Query failed. Check TLS trust, access and server availability.\n",
+      )
+      assert_eq(observed.stderr, "")
+    }
+  } else {
+    assert_eq(observed.exit, 0)
+    assert_eq(observed.stderr, "")
+    // Compare map content, not key iteration/serialization order. Value arrays
+    // remain ordered, including duplicate and empty strings.
+    assert_eq(@json.parse(observed.stdout), @json.to_json(case.values))
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() == 3 || args.length() == 4 else {
+    fail("expected QUERY_CLI EVIDENCE_JSON [NUT_CPP_REFERENCE]")
+  }
+  let candidate_before = digest(args[1])
+  let reference_before = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  let cases : Array[Case] = [
+    {
+      label: "UTF8-keys-values-and-independent-special-bytes",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demo ups.标签 \"电源 #1=A\" \"\" A=B A#B A\tB\nVAR demo A=B a\nVAR demo A#B b\nVAR demo A\tB c\nEND LIST VAR demo\n",
+      values: {
+        "ups.标签": ["电源 #1=A", "", "A=B", "A#B", "A\tB"],
+        "A=B": ["a"],
+        "A#B": ["b"],
+        "A\tB": ["c"],
+      },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "empty-map",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nEND LIST VAR demo\n",
+      values: Map([]),
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "last-row-wins-case-distinct-empty-key-and-name-only",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demo ups.status OLD ignored\nVAR demo UPS.STATUS separate\nVAR demo ups.status NEW \"\" NEW\nVAR demo \"\" old\nVAR demo \"\" \"\"\nVAR demo ups.none\nEND LIST VAR demo\n",
+      values: {
+        "ups.status": ["NEW", "", "NEW"],
+        "UPS.STATUS": ["separate"],
+        "": [""],
+        "ups.none": [],
+      },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "raw-quoted-UTF8-UPS-and-value-escapes",
+      ups: "\"机房 UPS\"",
+      request: "LIST VAR \"机房 UPS\"",
+      reply: "BEGIN LIST VAR \"机房 UPS\"\nVAR \"机房 UPS\" ups.model \"电源 \\\"A\\\" \\\\ unit\"\nEND LIST VAR \"机房 UPS\"\n",
+      values: { "ups.model": ["电源 \"A\" \\ unit"] },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "empty-parameter-omits-space",
+      ups: "",
+      request: "LIST VAR",
+      reply: "BEGIN LIST VAR\nVAR ups.status OL\nEND LIST VAR\n",
+      values: { "ups.status": ["OL"] },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "byte-prefix-without-delimiter-and-retained-CR",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demosuffix X\nVAR demo ups.status OL\r\nEND LIST VAR demo\n",
+      values: { "suffix": ["X"], "ups.status": ["OL\r"] },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "C++-word-boundaries-and-unusual-escape",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demo ups.words \"\" \"\" A\"BC\"D \"X\\ Y\"\nVAR demo A\"B\"C tail\nEND LIST VAR demo\n",
+      values: {
+        "ups.words": ["", "", "A", "BC", "D", "X|Y"],
+        "A": ["B", "C", "tail"],
+      },
+      error: None,
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "complete-error-before-BEGIN",
+      ups: "missing",
+      request: "LIST VAR missing",
+      reply: "ERR UNKNOWN-UPS\n",
+      values: Map([]),
+      error: Some("UNKNOWN-UPS"),
+      incomplete: false,
+      c_values: None,
+    },
+    {
+      label: "exact-BEGIN-case-vs-existing-C-profile",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "begin LIST VAR demo\nVAR demo ups.status OL\nEND LIST VAR demo\n",
+      values: Map([]),
+      error: Some("Invalid response"),
+      incomplete: true,
+      c_values: Some({ "ups.status": ["OL"] }),
+    },
+    {
+      label: "error-after-partial-rows-propagates-without-LOGOUT",
+      ups: "demo",
+      request: "LIST VAR demo",
+      reply: "BEGIN LIST VAR demo\nVAR demo ups.status OL\nERR DATA-STALE\n",
+      values: Map([]),
+      error: Some("DATA-STALE"),
+      incomplete: true,
+      c_values: None,
+    },
+  ]
+  let results : Array[Comparison] = []
+  for case in cases {
+    results.push({
+      label: case.label,
+      request: case.request,
+      reply: case.reply,
+      expected: case.values,
+      error: case.error,
+      incomplete: case.incomplete,
+      c_expected: case.c_values,
+      moonnut_cpp: observe(args[1], case, "cpp"),
+      official_cpp: if args.length() == 4 {
+        Some(observe(args[3], case, "reference"))
+      } else {
+        None
+      },
+      existing_c_profile: if case.c_values is Some(_) {
+        Some(observe(args[1], case, "c"))
+      } else {
+        None
+      },
+    })
+  }
+  let candidate_after = digest(args[1])
+  let reference_after = if args.length() == 4 {
+    Some(digest(args[3]))
+  } else {
+    None
+  }
+  @fs.write_file(
+    args[2],
+    @json.Json::object({
+      "candidate": @json.to_json(args[1]),
+      "candidate_sha256_before_run": @json.to_json(candidate_before),
+      "candidate_sha256_after_run": @json.to_json(candidate_after),
+      "reference_cpp": @json.to_json(
+        if args.length() == 4 {
+          args[3]
+        } else {
+          "NOT RUN"
+        },
+      ),
+      "reference_cpp_sha256_before_run": @json.to_json(reference_before),
+      "reference_cpp_sha256_after_run": @json.to_json(reference_after),
+      "baseline": "NUT 2.8.4 / 541c2ecf0b2ec33dadb9f40b16acbe39042bd103",
+      "scope": "explicit C++ single-UPS variable map content and consumed semantic-error request traces; independent UTF-8 words/raw encoding/exact frames; example error text, map key order and broad IO cleanup remain different/open",
+      "profile": "plaintext loopback; no credentials or devices; Mac without reference is local expectations only; one existing C-profile call is a local contrast, not an official C comparison",
+      "cases": @json.to_json(results),
+    }).stringify(indent=2) +
+    "\n",
+  )
+  assert_eq(candidate_before, candidate_after)
+  assert_eq(reference_before, reference_after)
+  for (case, result) in cases.zip(results) {
+    verify(case, result.moonnut_cpp, false)
+    if result.official_cpp is Some(official) {
+      verify(case, official, true)
+    }
+    if result.existing_c_profile is Some(local_c) &&
+      case.c_values is Some(values) {
+      assert_eq(local_c.exit, 0)
+      assert_eq(local_c.stderr, "")
+      assert_eq(local_c.requests, [case.request])
+      assert_eq(@json.parse(local_c.stdout), @json.to_json(values))
+    }
+  }
+  println(
+    "PASS: 10 C++ single-UPS map cases; " +
+    (if args.length() == 4 {
+      "direct public-getter comparison; consumed semantic errors no longer send LOGOUT; example error text differs"
+    } else {
+      "local expectations; official NOT RUN"
+    }) +
+    "; one local C-profile contrast",
+  )
+}

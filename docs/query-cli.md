@@ -4,7 +4,8 @@ The executable `cmd/upsc` implements common NUT 2.8.4 read-only CLI workflows.
 The fixed reference is [upsc.c](https://github.com/networkupstools/nut/blob/541c2ecf0b2ec33dadb9f40b16acbe39042bd103/clients/upsc.c)
 and [upsclient.c](https://github.com/networkupstools/nut/blob/541c2ecf0b2ec33dadb9f40b16acbe39042bd103/clients/upsclient.c).
 This is an unreleased moonnut executable, not a complete replacement claim.
-The custom `examples/query` interface remains available for JSON and explicit TLS policy.
+The custom `examples/query` interface remains available for JSON and explicit TLS policy,
+including [full GET replies and value arrays](get-values.md).
 
 ```sh
 moon build --target native
@@ -37,60 +38,6 @@ registered consumers; it does not register itself. Default transport tries
 aborts. There is no verified-TLS flag in this official-style CLI; use the library's
 explicit `Tls`/`TlsCaFile` or `examples/query --tls/--ca` when verification is required.
 
-## Validation and open differences
-
-Local macOS checks: 49 existing native tests, 20 JSON scenarios, 10 library TLS
-scenarios and four additional native-upsc transport scenarios pass. The four
-cover an untrusted/wrong-host certificate, two STARTTLS refusal replies and a failed
-TLS handshake, using disposable loopback sockets. Native check/build/info/format pass.
-
-The new [official CLI comparison](../scripts/upsc_cli_integration.py) is wired into
-[isolated upsd integration](../scripts/upsd_integration.py). **All 40 differential
-cases passed [CI 42996781132](https://github.com/pangbit/moonnut/actions/runs/42996781132),
-code `7aba3416dc8aa0f480fa9e805f6b1364e95d4442`.** The reference uses Ubuntu
-26.04 NUT packages `2.8.4+really-2`, with NSS; it does not represent all NUT platforms.
-
-| Matrix IDs | Cases and observations |
-| --- | --- |
-| C01 | `names`, `descriptions`, `list-precedence`: two synthetic devices, ordered output and description formatting |
-| C02 / N02–N03 | Two full variable tables; four scalar values; server.info/version; missing UPS/variable; old-name error precedence; `--`, extra arguments and option termination |
-| C03 / N12 | Empty, one and two LOGIN consumers, duplicate loopback addresses, eventual LOGOUT cleanup |
-| C04 / B12 / L08 / L11 | Zero/fractional/invalid timeout options and environment values; bracketed host, numeric port prefix and common malformed addresses |
-| B11 | Exit status, exact stdout and semantic stderr for each case; separate raw help/version records retain their known identity difference |
-
-The same CI also passed all earlier read/PyNUT comparisons, 44 session outcomes in
-each of three transport profiles, 52 control outcomes and 25 management CLI cases.
-All control regressions use isolated in-memory devices. No real-device result is inferred.
-
-The artifact `upsc-cli.json` in `isolated-control-evidence` retains both raw outputs,
-arguments and expected results even when comparison fails (CI retention: seven days). The name is inherited
-from the earlier control suite; these 40 cases send no device controls. Two temporary
-LOGIN-only consumers belong to the isolated test setup, using disposable credentials.
-The read-only discovery fixture still rejects any driver control request.
-
-Only the six exact NSS diagnostic lines listed in [cli_reference.py](../scripts/cli_reference.py)
-are excluded from stderr equality; raw lines remain in the evidence. Every other
-byte and output order is compared. Help/version identity records are separate from
-the 40 passing/failing differential cases. A successful reachable-server `-W` case
-checks parsing/diagnostics, not deadline behavior or elapsed-time equivalence.
-
-Remaining differences and unverified boundaries stay in the [matrix](parity-matrix.md):
-
-- Lists now use the [scoped streaming reader](streaming.md). Selected partial-output,
-  extra-field and list-error behavior passed 27 official comparisons; a UTF-8 parser
-  difference was separately reproduced. Resource limits, full parsing and pipe/TTY behavior still differ or
-  remain unverified.
-- Help/version, unknown-option/missing-option diagnostics, NSS/debug/config output,
-  full server-error catalog and DNS/connect/IO/TLS error text remain incomplete.
-- Default addresses are implemented but the direct daemon comparison uses explicit
-  loopback ports. IPv6, unusual address delimiters, 512-byte C truncation, numeric
-  extremes and sub-millisecond timeout precision remain open.
-- Cleanup currently waits for a bounded LOGOUT reply; libupsclient sends LOGOUT
-  and closes without waiting. Signals, TTY behavior and Windows are not verified.
-
-Monitoring clients and the remaining library capabilities remain in the approved
-full-client target. No real UPS, host shutdown or Mooncakes publication is involved.
-
 ## 中文
 
 `cmd/upsc` 新增官方风格只读入口，支持 `-l/-L`、全变量、单变量、`-c`、`-W`、`-h/-V`。
@@ -101,16 +48,5 @@ full-client target. No real UPS, host shutdown or Mooncakes publication is invol
 此 CLI 不发送凭据、LOGIN 或设备控制。默认仍是不验证 TLS，STARTTLS 被拒绝时回退明文，
 握手失败则终止。官方风格入口没有验证 TLS 参数；有验证需求时使用库的显式 TLS 模式，
 或保留的 `examples/query --tls/--ca`。JSON 仍由演示入口提供。
-
-本地 49 项原生、20 项 JSON、10 项原有 TLS 及 4 项新增 upsc 传输检查已通过。
-新增 40 场景官方差分已通过[固定 Linux CI 42996781132](https://github.com/pangbit/moonnut/actions/runs/42996781132)，
-对应代码 `7aba3416dc8aa0f480fa9e805f6b1364e95d4442`；只证明列明场景。
-复用两个虚拟设备及只授予 LOGIN 的临时账号，比较双端原始输出、顺序、错误及退出码；
-两个临时消费者仅属于测试准备，不代表查询 CLI 会登录。没有真实设备控制或宿主关机。
-
-`upsc-cli.json` 保存原始证据；仅排除明确列举的六行 NSS 后端日志做业务 stderr 比较，
-因此仍保留日志差异。帮助/版本身份另存，不混入 40 个差分场景；可达服务上的 `-W`
-检查不冒充超时精度或计时边界验证。默认地址、IPv6、完整错误、长输入、完整流式/缓冲边界、
-LOGOUT 等待、信号/管道及 Windows 等仍未完成。客户端完整目标与用户控制发布的限制不变。
 
 流式增量的实现、部分列表退出 0 语义和实际验收状态见[流式列表](streaming.md#中文)。

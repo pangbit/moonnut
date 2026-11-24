@@ -1,0 +1,17 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/pipe",
+  "moonbitlang/async/stdio",
+  "pangbit/moonnut",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "time.c", "reopen.c" ],
+)
+
+supported_targets = "native"
