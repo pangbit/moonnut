@@ -529,6 +529,16 @@ pub async fn Client::get_ups_description(self : Client, ups : String) -> String 
 }
 
 ///|
+/// Read the UTF-8 description of one named UPS on a fresh connection.
+pub async fn Client::get_ups_description_utf8(
+  self : Client,
+  ups : String,
+) -> String {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.get_ups_description_utf8(ups))
+}
+
+///|
 pub async fn Client::get_var_description(
   self : Client,
   ups : String,

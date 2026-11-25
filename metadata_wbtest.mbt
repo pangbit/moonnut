@@ -23,6 +23,32 @@ async test "descriptions follow NUT byte filtering and preserve ASCII quoting" {
 }
 
 ///|
+async test "read named UTF-8 device descriptions on one session" {
+  let escaped =
+    #|UPSDESC rack "机房 \#2 \"B\" C:\\UPS"
+  session_fixture(
+    [
+      ("GET UPSDESC rack", escaped),
+      ("GET UPSDESC missing", "ERR UNKNOWN-UPS"),
+      ("GET UPSDESC spare", "UPSDESC spare \"\""),
+      ("GET UPSDESC unlabeled", "UPSDESC unlabeled \"Unavailable\""),
+    ],
+    session => {
+      assert_eq(
+        session.get_ups_description_utf8("rack"),
+        "机房 #2 \"B\" C:\\UPS",
+      )
+      expect_session_error(
+        () => ignore(session.get_ups_description_utf8("missing")),
+        "UNKNOWN-UPS",
+      )
+      assert_eq(session.get_ups_description_utf8("spare"), "")
+      assert_eq(session.get_ups_description_utf8("unlabeled"), "Unavailable")
+    },
+  )
+}
+
+///|
 async test "type metadata preserves multiple unknown and omitted tokens" {
   for
     (suffix, expected_types) in [

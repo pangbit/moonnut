@@ -247,6 +247,15 @@ pub async fn Session::get_ups_description(
 }
 
 ///|
+/// Read the UTF-8 description of a named UPS in one GET UPSDESC request.
+pub async fn Session::get_ups_description_utf8(
+  self : Session,
+  ups : String,
+) -> String {
+  self.get_value(["UPSDESC", ups], read_line=Session::utf8_fields)
+}
+
+///|
 /// Read the server's variable description, which may be localized or unavailable.
 pub async fn Session::get_var_description(
   self : Session,

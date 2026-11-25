@@ -34,15 +34,18 @@ and `GET TYPE`, and includes the error code when the server supplies one. 中文
 
 | Client method | Protocol | Result |
 | --- | --- | --- |
-| `get_ups_description(ups)` | `GET UPSDESC` | Configured UPS description |
+| `get_ups_description(ups)` | `GET UPSDESC` | Configured UPS description (NUT C byte filtering) |
+| `get_ups_description_utf8(ups)` | `GET UPSDESC` | UTF-8 description for a known UPS, including escaped punctuation |
 | `get_var_description(ups, name)` | `GET DESC` | Variable description from the server |
 | `get_var_type(ups, name)` | `GET TYPE` | All type tokens in server order |
 
 [Generic GET and variable value arrays](get-values.md) expose the complete parsed
 reply or all values, while these description methods keep their scalar results.
 
-Descriptions use NUT's byte tokenization; non-ASCII bytes are filtered with
-diagnostics. Preserve `Unavailable`; do not use descriptions as stable identifiers. Type tokens may include `RW`,
+The C-compatible description readers filter non-ASCII bytes with diagnostics.
+`get_ups_description_utf8` reads a single device on a `Client` or `Session`.
+It preserves empty descriptions and the literal `Unavailable` response. Use the
+UPS name as the stable identifier. Type tokens may include `RW`,
 `ENUM`, `STRING:n` (maximum length), `RANGE`, `NUMBER`, and future extensions.
 For example, `RW STRING:32` becomes `["RW", "STRING:32"]`, not one enum value.
 An empty list is valid: the NUT protocol defines an omitted type as numeric.
@@ -203,13 +206,14 @@ TLS、超时与响应限制，不增加写操作、后台轮询、硬件控制�
 
 | Client 方法 | 协议 | 返回值 |
 | --- | --- | --- |
-| `get_ups_description(ups)` | `GET UPSDESC` | UPS 配置中的描述 |
+| `get_ups_description(ups)` | `GET UPSDESC` | UPS 配置中的描述，沿用 NUT C 的字节过滤 |
+| `get_ups_description_utf8(ups)` | `GET UPSDESC` | 读取指定 UPS 的 UTF-8 描述，保留转义标点 |
 | `get_var_description(ups, name)` | `GET DESC` | 服务端提供的变量描述 |
 | `get_var_type(ups, name)` | `GET TYPE` | 保留顺序的全部类型标记 |
 
 [通用 GET 与变量多值](get-values.md)可读取完整 token 回复或单变量全部值；本表描述接口继续返回首值。
 
-描述遵循 NUT 字节分词，非 ASCII 字节会被过滤并输出诊断；保留 `Unavailable`，不能作为稳定标识符。
+C 兼容接口按 NUT 规则过滤非 ASCII 字节并输出诊断。`get_ups_description_utf8` 保留空描述和 `Unavailable` 原文。应使用 UPS 名字作为稳定标识符。
 类型可含 `RW`、`ENUM`、`STRING:n`（最大长度）、`RANGE`、`NUMBER` 及未来扩展。
 例如 `RW STRING:32` 返回 `["RW", "STRING:32"]`，而不是一个枚举值。空数组合法：
 NUT 协议规定省略类型时默认为数值。未知标记原样保留，不据此自动转换数值、解析范围、
