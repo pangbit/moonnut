@@ -79,6 +79,13 @@ on a `Client` or an open `Session`. It sends one `GET VAR`. For example,
 `Some("")`, and errors such as `DATA-STALE` and `UNKNOWN-UPS` propagate.
 该方法仅在服务端明确报告变量不受支持时返回 `None`，保留空串、原始数字文本和 UTF-8。
 
+To display the UPS-reported remaining battery time, pass its raw seconds to
+`@moonnut.format_battery_runtime`. For example,
+`session.get_optional_var("demo", "battery.runtime").bind(@moonnut.format_battery_runtime)`
+returns `Some("25:01:01")` for `90061` seconds. The formatter drops fractional
+seconds and returns `None` for empty, negative, malformed or out-of-range values.
+Keep the original reading when your application needs its exact spelling.
+
 For a single localized value, use `client.get_var_utf8(ups, name)` or
 `session.get_var_utf8(ups, name)`. The query example accepts
 `--get-utf8 UPS VARIABLE --json`. The value retains UTF-8 text and decodes NUT

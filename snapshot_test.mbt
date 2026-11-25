@@ -1,4 +1,22 @@
 ///|
+test "reported battery runtime keeps cumulative hours and truncates subsecond readings" {
+  for
+    (reading, clock) in [
+      ("0", "00:00:00"),
+      ("65", "00:01:05"),
+      ("003661.75", "01:01:01"),
+      ("90061", "25:01:01"),
+      ("360000", "100:00:00"),
+      (" +9 ", "00:00:09"),
+    ] {
+    assert_eq(@moonnut.format_battery_runtime(reading), Some(clock))
+  }
+  for reading in ["", "unknown", "-1", "1.5s", "1.", "9223372036854775808"] {
+    assert_eq(@moonnut.format_battery_runtime(reading), None)
+  }
+}
+
+///|
 test "UTF-16 snapshot byte order preserves non-BMP values" {
   // The listing is "x: 😀" in either byte order.
   for

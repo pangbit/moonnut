@@ -14,6 +14,33 @@ pub(all) struct Variable {
 }
 
 ///|
+/// Display the UPS-reported battery.runtime in hours, minutes and whole seconds.
+/// Fractional seconds are truncated. Unknown or invalid readings return None.
+pub fn format_battery_runtime(value : String) -> String? {
+  let raw = value.trim()
+  let unsigned = raw.strip_prefix("+").unwrap_or(raw)
+  let whole = match unsigned.split_once(".") {
+    Some((head, fraction)) => {
+      guard !fraction.is_empty() && fraction.iter().all(ch => ch.is_ascii_digit()) else {
+        return None
+      }
+      head
+    }
+    None => unsigned
+  }
+  guard !whole.is_empty() && whole.iter().all(ch => ch.is_ascii_digit()) else {
+    return None
+  }
+  let total = @string.parse_int64(whole, base=10) catch {
+    _ => return None
+  }
+  let hours = (total / 3600L).to_string().pad_start(2, '0')
+  let minutes = (total / 60L % 60L).to_string().pad_start(2, '0')
+  let seconds = (total % 60L).to_string().pad_start(2, '0')
+  Some(hours + ":" + minutes + ":" + seconds)
+}
+
+///|
 /// Discover devices without registering a consumer or issuing control requests.
 pub async fn Session::list_ups(self : Session) -> Array[Ups] {
   self.read_ups(Session::line)
