@@ -101,8 +101,8 @@ and the text after the first `: ` separator. Save stdout from one successful
 `upsc UPS` invocation per file. Use the single-status helper above when only
 `ups.status` matters.
 
-The [power events example](../examples/power_events/main.mbt) watches one UPS.
-It prints changes in line power, low battery and alarm text. For example,
+The [power events example](../examples/power_events/main.mbt) prints changes
+in line power, low battery and alarm text. For example,
 changing `ups.alarm` during a continuing `ALARM` produces a new message.
 It uses one evaluator for both inputs. These example rules cover the uppercase
 flags `OL`, `OB`, `LB` and `ALARM`.
@@ -134,6 +134,28 @@ Expected output, one event per line, is `ONBATT`, `LOWBATT`, `ONLINE`.
 To take the same number of samples from a running read-only fixture, use
 `moon run --target native . -- --live HOST:PORT UPS 4` with its host, port
 and UPS name. This takes four successive listings on one connection.
+
+### Replay interleaved snapshots from several UPSes
+
+From this source checkout, pass a stable UPS label before each file. If two
+services use the same UPS name, include the service in the label. The example
+reads the pairs in order and tracks each label's transitions independently.
+
+```sh
+printf 'ups.status: OL\n' > online.txt
+printf 'ups.status: OB\n' > on-battery.txt
+moon run --frozen --target native examples/power_events -- --named-snapshots \
+  alpha online.txt beta online.txt alpha on-battery.txt beta on-battery.txt \
+  alpha on-battery.txt beta on-battery.txt alpha online.txt
+```
+
+Each output line names the UPS that changed. Both repeated battery frames are silent.
+
+```jsonl
+{"ups":"alpha","event":"ONBATT"}
+{"ups":"beta","event":"ONBATT"}
+{"ups":"alpha","event":"ONLINE"}
+```
 
 ## 中文
 
@@ -181,5 +203,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 实时的 `session.list_vars(ups)` 和离线的 `@moonnut.parse_upsc_snapshot(text)`
 都返回 `Array[Variable]`，保留行序、重名变量、空值及值中的冒号和空格。
 使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
-输入应为同一台 UPS 各次成功运行 `upsc UPS` 的标准输出，每次保存一份。
+使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
+当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
+每台设备独立去重。两台设备先后转为电池供电时，会分别输出带设备名的 `ONBATT`。

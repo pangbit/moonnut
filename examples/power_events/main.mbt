@@ -7,6 +7,11 @@ priv struct Watch {
 }
 
 ///|
+fn Watch::new() -> Watch {
+  { on_battery: None, low: false, alarm: false, alarm_text: None, }
+}
+
+///|
 /// Evaluate one complete listing for a single device.
 fn Watch::observe(
   self : Watch,
@@ -64,21 +69,48 @@ fn Watch::observe(
 }
 
 ///|
+async fn read_snapshot(file : String) -> Array[@moonnut.Variable] {
+  @moonnut.parse_upsc_snapshot(@fs.read_file(file).text())
+}
+
+///|
+fn observe_named(
+  watches : Map[String, Watch],
+  ups : String,
+  rows : Array[@moonnut.Variable],
+) -> Array[Json] raise {
+  guard !ups.is_empty() else { fail("expected a UPS name") }
+  let watch = watches.get_or_init(ups, Watch::new)
+  watch
+  .observe(rows)
+  .map(event => { "ups": @json.to_json(ups), "event": @json.to_json(event) })
+}
+
+///|
 async fn main {
   let args = @env.args()
-  let watch : Watch = {
-    on_battery: None,
-    low: false,
-    alarm: false,
-    alarm_text: None,
-  }
   try {
     match args[1:] {
-      ["--snapshots", .. files] if !files.is_empty() =>
+      ["--snapshots", .. files] if !files.is_empty() => {
+        let watch = Watch::new()
         for file in files {
-          let text = @fs.read_file(file).text()
-          watch.observe(@moonnut.parse_upsc_snapshot(text)).each(println)
+          watch.observe(read_snapshot(file)).each(println)
         }
+      }
+      ["--named-snapshots", .. pairs] if !pairs.is_empty() &&
+        pairs.length() % 2 == 0 => {
+        let watches : Map[String, Watch] = Map([])
+        for i = 0; i < pairs.length(); i = i + 2 {
+          let events = observe_named(
+            watches,
+            pairs[i],
+            read_snapshot(pairs[i + 1]),
+          )
+          for event in events {
+            println(event.stringify())
+          }
+        }
+      }
       ["--live", address, ups, count] => {
         guard !address.is_empty() && !ups.is_empty() else {
           fail("missing target")
@@ -87,6 +119,7 @@ async fn main {
         guard polls > 0 else { fail("expected a positive sample count") }
         let endpoint = @moonnut.split_addr(address)
         let client = @moonnut.Client::new(endpoint.host, port=endpoint.port)
+        let watch = Watch::new()
         client.with_session(session => {
           for _ in 0..<polls {
             watch.observe(session.list_vars(ups)).each(println)
@@ -95,7 +128,7 @@ async fn main {
       }
       _ => {
         @stdio.stderr.write(
-          "Usage: power_events --snapshots FILE... | --live HOST[:PORT] UPS COUNT\n",
+          "Usage: power_events --snapshots FILE... | --named-snapshots UPS FILE [UPS FILE ...] | --live HOST[:PORT] UPS COUNT\n",
         )
         @env.exit(1)
       }
