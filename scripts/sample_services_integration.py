@@ -78,7 +78,18 @@ def check_pending_read(executable):
             process.communicate()
 
 
-def check(executable, offline_at_start=False):
+def driver_sample(stream, number):
+    if number == 5:
+        return reply(stream, "OB", "64")
+    if number == 1:
+        return reply(stream, "OL", "95")
+    code = ("DATA-STALE", "DRIVER-NOT-CONNECTED", "UNKNOWN-UPS")[number - 2]
+    read_request(stream)
+    stream[0].sendall(f"ERR {code}\n".encode())
+    return {"error": code}
+
+
+def check(executable, offline_at_start=False, driver_unavailable=False):
     with ExitStack() as stack:
         a, b = bind_endpoint(stack), bind_endpoint(stack)
         listening = [b]
@@ -94,13 +105,17 @@ def check(executable, offline_at_start=False):
         try:
             left = None if offline_at_start else accept(stack, a)
             right = accept(stack, b)
-            if offline_at_start:
+            if driver_unavailable:
+                actions = ("poll",) * 5
+            elif offline_at_start:
                 actions = ("poll", "retry", "poll", "retry", "poll")
             else:
                 actions = ("poll", "poll", "poll", "retry")
             for number, action in enumerate(actions, 1):
                 process.stdin.write((action + "\n").encode())
-                if offline_at_start and number < 4:
+                if driver_unavailable:
+                    result = driver_sample(left, number)
+                elif offline_at_start and number < 4:
                     result = {"error": "connect_failed"}
                 elif number == 1:
                     result = reply(left, "OL", "95")
@@ -147,6 +162,8 @@ if __name__ == "__main__":
                           help="bring the first service online between rounds")
     scenario.add_argument("--pending-read", action="store_true",
                           help="hold A's first reply until B's sample reaches stdout")
+    scenario.add_argument("--driver-unavailable", action="store_true",
+                          help="keep both connections open while one driver's data is unavailable")
     parser.add_argument("sampler", type=Path, help="path to the sample_services executable")
     args = parser.parse_args()
     executable = args.sampler.resolve(strict=True)
@@ -154,8 +171,10 @@ if __name__ == "__main__":
         check_pending_read(executable)
         print("Passed: B reached stdout before A's first reply; one read per service.")
     else:
-        check(executable, args.offline_at_start)
-        if args.offline_at_start:
+        check(executable, args.offline_at_start, args.driver_unavailable)
+        if args.driver_unavailable:
+            print("Passed 5 rounds: 3 device errors, recovery, 1 connection per service.")
+        elif args.offline_at_start:
             print("Passed 5 rounds: 10 source-qualified records, 1 connection each to A and B.")
         else:
             print("Passed 4 rounds: 8 source-qualified records, 2 connections to A and 1 to B.")

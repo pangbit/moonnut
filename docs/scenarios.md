@@ -59,6 +59,10 @@ python3 scripts/sample_services_integration.py _build/native/debug/build/example
 python3 scripts/sample_services_integration.py --offline-at-start _build/native/debug/build/examples/sample_services/sample_services.exe
 ```
 
+When the server reports `DATA-STALE`, `DRIVER-NOT-CONNECTED` or `UNKNOWN-UPS`,
+the record identifies the affected service and error. The next `poll` uses the
+same connection. Check this with the fixture's `--driver-unavailable` option.
+
 With `--stream`, each sample reaches stdout as soon as its endpoint replies.
 Run the fixture with `--pending-read` to hold the first service's reply until
 the second service's output arrives.
