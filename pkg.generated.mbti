@@ -111,11 +111,13 @@ pub struct CppDevice {
 }
 pub fn CppDevice::equal(Self, Self) -> Bool
 pub async fn CppDevice::get_all_var_values(Self) -> Map[String, Array[String]]
+pub async fn CppDevice::get_clients(Self) -> Array[String]
 pub async fn CppDevice::get_command(Self, String) -> CppCommand
 pub async fn CppDevice::get_command_names(Self) -> Array[String]
 pub async fn CppDevice::get_commands(Self) -> Array[CppCommand]
 pub async fn CppDevice::get_description(Self) -> String
 pub fn CppDevice::get_name(Self) -> String
+pub async fn CppDevice::get_num_logins(Self) -> Int32
 pub async fn CppDevice::get_rw_var_names(Self) -> Array[String]
 pub async fn CppDevice::get_rw_variables(Self) -> Array[CppVariable]
 pub fn CppDevice::get_session(Self) -> Session?

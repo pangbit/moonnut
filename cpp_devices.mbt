@@ -120,6 +120,18 @@ pub async fn CppDevice::get_description(self : CppDevice) -> String {
 }
 
 ///|
+/// List the sorted, unique client addresses registered with this device.
+pub async fn CppDevice::get_clients(self : CppDevice) -> Array[String] {
+  self.require_session().get_device_clients_cpp(self.name)
+}
+
+///|
+/// Read the server's login count for this device.
+pub async fn CppDevice::get_num_logins(self : CppDevice) -> Int32 {
+  self.require_session().get_num_logins(self.name)
+}
+
+///|
 /// Read one variable's complete ordered value array, without a fresh lookup.
 ///
 /// ```mbt nocheck

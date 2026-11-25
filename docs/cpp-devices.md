@@ -34,13 +34,15 @@ if device.is_ok() {
 | CppDevice method | Fixed Device method / existing delegate |
 | --- | --- |
 | `get_description` | `getDescription` → `get_ups_description_cpp` |
+| `get_clients` | `getClients` → `get_device_clients_cpp` (sorted unique addresses) |
+| `get_num_logins` | `getNumLogins` → `get_num_logins` (server login count) |
 | `get_var_values` | `getVariableValue` → `get_var_values_cpp` |
 | `get_all_var_values` | `getVariableValues` → `get_all_var_values_cpp` |
 | `get_var_names` | `getVariableNames` → `get_var_names_cpp` |
 | `get_rw_var_names` | `getRWVariableNames` → `get_rw_var_names_cpp` |
 | `get_command_names` | `getCommandNames` → `get_command_names_cpp` |
 
-All six reject invalid handles locally with `NutError::InvalidDevice`, without
+These methods reject invalid handles locally with `NutError::InvalidDevice`, without
 sending a request. Otherwise their values, encoding, errors, limits and cleanup
 are those of the existing delegates. In particular, selected LIST semantic
 errors propagate without closing or draining; queued old rows/END can still

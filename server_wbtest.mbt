@@ -142,6 +142,56 @@ async test "C++ client addresses group by UPS and omit empty groups" {
 }
 
 ///|
+async test "C++ bound device lists its registered client addresses" {
+  session_fixture(
+    [
+      ("GET UPSDESC rack", "UPSDESC rack Rack"),
+      (
+        "LIST CLIENT rack", "BEGIN LIST CLIENT rack\nCLIENT rack 2001:db8::1\nCLIENT rack 192.0.2.2\nCLIENT rack 2001:db8::1\nEND LIST CLIENT rack",
+      ),
+      ("LIST CLIENT rack", "BEGIN LIST CLIENT rack\nEND LIST CLIENT rack"),
+      ("GET UPSDESC missing", "ERR UNKNOWN-UPS"),
+    ],
+    session => {
+      let device = session.get_device_cpp("rack")
+      assert_eq(device.get_clients(), ["192.0.2.2", "2001:db8::1"])
+      assert_true(device.get_clients().is_empty())
+      let missing = session.get_device_cpp("missing")
+      try missing.get_clients() catch {
+        InvalidDevice => ()
+        error => raise error
+      } noraise {
+        _ => fail("expected InvalidDevice")
+      }
+    },
+  )
+}
+
+///|
+async test "bound device reads login counts alongside registered client addresses" {
+  session_fixture(
+    [
+      ("GET UPSDESC rack", "UPSDESC rack initial"),
+      ("GET NUMLOGINS rack", "NUMLOGINS rack 0"),
+      ("LIST CLIENT rack", "BEGIN LIST CLIENT rack\nEND LIST CLIENT rack"),
+      ("GET NUMLOGINS rack", "NUMLOGINS rack 2"),
+      (
+        "LIST CLIENT rack", "BEGIN LIST CLIENT rack\nCLIENT rack 192.0.2.2\nCLIENT rack 192.0.2.2\nEND LIST CLIENT rack",
+      ),
+      ("GET UPSDESC rack", "UPSDESC rack complete"),
+    ],
+    session => {
+      let rack = session.get_device_cpp("rack")
+      assert_eq(rack.get_num_logins(), 0)
+      assert_true(rack.get_clients().is_empty())
+      assert_eq(rack.get_num_logins(), 2)
+      assert_eq(rack.get_clients(), ["192.0.2.2"])
+      assert_eq(rack.get_description(), "complete")
+    },
+  )
+}
+
+///|
 async test "C++ client addresses handle empty discovery and single-UPS lookup" {
   fixture("BEGIN LIST UPS\nEND LIST UPS\n", client => {
     assert_true(client.list_device_clients_cpp().is_empty())
