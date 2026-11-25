@@ -43,7 +43,8 @@ python3 scripts/power_events_integration.py _build/native/debug/build/examples/p
 
 ## Sample devices on one connection
 
-The sample reports each UPS separately while another driver is unavailable.
+The standard workflow runs both single-connection fixtures. The sample reports
+each UPS separately while another driver is unavailable.
 Use `--refresh` to discover each round and see devices join or leave.
 With the initial device list, a missing UPS produces an `UNKNOWN-UPS` record.
 The sample keeps reading its peers and resumes the missing UPS if it returns.
@@ -61,7 +62,8 @@ python3 scripts/sample_devices_integration.py --refresh _build/native/debug/buil
 The sample reads two loopback endpoints and labels results by service and UPS
 name. Send `poll` on stdin for a sample or `retry` to reopen a failed session.
 Each loopback connection attempt has a one-second deadline. EOF ends the example.
-The standard check runs the four-round fixture below. It verifies that the
+The standard workflow runs all five dual-service modes. The four-round
+disconnect fixture verifies that the
 healthy service keeps its connection and returns a sample in every round, and
 that the disconnected service resumes on a new connection after `retry`.
 The standard check also drops the first connection after one variable row. Its
