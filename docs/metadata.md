@@ -376,6 +376,14 @@ capture. Exit status is 0 for reported changes, 1 for no reportable change,
 and 2 for an input or executable error. Both captures must contain variable
 rows. An empty capture produces a diagnostic and no change report.
 
+Add `--show-measurement-gaps` to see when one of those fields gains or loses a
+numeric reading. For example, if `battery.voltage` disappears while
+`battery.voltage.nominal` stays present, the report includes the last measured
+voltage. An empty value prints its variable name with a blank value, and a
+literal such as `unavailable` prints as received. In this mode, drift between
+two numeric readings of the same field stays quiet, including signed decimal
+temperatures that cross zero.
+
 ### Replay interleaved snapshots from several UPSes
 
 From this source checkout, pass a stable UPS label before each file. If two

@@ -85,12 +85,22 @@ def check_snapshot_comparison(query):
         quiet = subprocess.run([*compare, left, right], capture_output=True, timeout=5)
         if quiet.returncode != 1 or quiet.stdout or quiet.stderr:
             raise SystemExit(f"Numeric measurement drift was reported: {quiet!r}")
+        left.write_bytes(b"ups.status: OL\nbattery.voltage: 24.84\nbattery.voltage.nominal: 024\n"
+                         b"ambient.3.humidity: 0.00\nups.power: \nbattery.temperature: -02.50\n")
+        right.write_bytes(b"ups.status: OL\nbattery.voltage.nominal: 024\n"
+                          b"ambient.3.humidity: unavailable\nups.power: 00500\nbattery.temperature: +01.25\n")
+        removed = [b"ambient.3.humidity: 0.00", b"battery.voltage: 24.84", b"ups.power: "]
+        added = [b"ambient.3.humidity: unavailable", b"ups.power: 00500"]
+        for before, after, minus, plus in ((left, right, removed, added), (right, left, added, removed)):
+            observed = subprocess.check_output([*compare, "--show-measurement-gaps", before, after], timeout=5)
+            if observed.splitlines() != [b"-" + row for row in minus] + [b"+" + row for row in plus]:
+                raise SystemExit(f"Unexpected measurement gaps: {observed!r}")
         right.write_bytes(b"")
         for before, after in ((online, right), (right, online)):
             result = subprocess.run([*compare, before, after], capture_output=True, timeout=5)
             if result.returncode != 2 or result.stdout or b"no variable rows" not in result.stderr:
                 raise SystemExit(f"An empty capture produced a comparison: {result!r}")
-    print("Saved comparison detected status changes, filtered voltage drift and rejected empty captures.")
+    print("Saved comparison detected status changes and measurement gaps, filtered drift and rejected empty captures.")
 
 
 def check_saved_examples(query, status, power_events):

@@ -30,20 +30,30 @@ def comparison_key(row):
     return name, re.sub(r"[ \t]+", " ", value).strip(" ")
 
 
-def differences(rows, other):
+def differences(rows, other, *, show_measurement_gaps):
     remaining = Counter(map(comparison_key, other))
+    decimal = r"[0-9]+(?:\.[0-9]+)?"
+    numeric = re.compile(r"[ \t]*[+-]?" + decimal + r"[ \t]*" if show_measurement_gaps else decimal)
+    other_readings = set()
+    if show_measurement_gaps:
+        other_readings = {name for name, value in other if numeric.fullmatch(value)}
     for name, value in sorted(rows):
         key = comparison_key((name, value))
         if remaining[key]:
             remaining[key] -= 1
-        elif not (name.endswith(MEASUREMENTS) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value)):
-            yield f"{name}: {value}"
+            continue
+        if name.endswith(MEASUREMENTS) and numeric.fullmatch(value):
+            if not show_measurement_gaps or name in other_readings:
+                continue
+        yield f"{name}: {value}"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--show-measurement-gaps", action="store_true",
+                        help="report when a measurement gains or loses a numeric reading")
     parser.add_argument("--query", type=Path, default=DEFAULT_QUERY,
                         help="native examples/query executable with --snapshot support")
     args = parser.parse_args()
@@ -59,7 +69,7 @@ def main():
 
     changed = False
     for sign, rows, other in (("-", before, after), ("+", after, before)):
-        for line in differences(rows, other):
+        for line in differences(rows, other, show_measurement_gaps=args.show_measurement_gaps):
             sys.stdout.buffer.write(f"{sign}{line}\n".encode("utf-8"))
             changed = True
     return 0 if changed else 1
