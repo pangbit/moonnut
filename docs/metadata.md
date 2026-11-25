@@ -108,7 +108,8 @@ and brackets. For example, a snapshot can show `alarm=true` with
 `ups.alarm=OVERHEAT [EEPROM Error]`. A recorded empty string prints
 `ups.alarm=`; a missing or repeated row leaves the detail out. A device
 that retains text after clearing the flag shows `alarm=false` alongside
-that text.
+that text. A unique, nonempty `ups.beeper.status` row shows the reported audible
+alarm setting. A UPS can report `alarm=true` and `ups.beeper.status=muted` together.
 
 In a complete listing, one valid `battery.runtime` row also produces a
 `battery_runtime=HH:MM:SS` line. For example, `90061` seconds displays as
@@ -395,6 +396,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 `alarm` 取自完整的 `ALARM` 标记；唯一的 `ups.alarm` 行单独显示设备原文，包括空串。
+`ups.beeper.status` 显示设备报告的蜂鸣器状态，例如告警期间可以同时看到 `alarm=true` 和 `ups.beeper.status=muted`。
 快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
 `battery.status` 保留设备报告的电池健康原文。即使以百分数表示，它也独立于剩余电量 `battery.charge`。
 设备报告的电池安装或上次更换日期、下次维护或更换日期、制造日期分别显示，保留各字段的原始日期格式。

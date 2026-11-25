@@ -159,17 +159,24 @@ def main():
         observed = [line for line in output.splitlines() if line.startswith(prefixes)]
         if observed != wanted:
             raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")
-    for flags, details, wanted in (
-        ("OL ALARM", ["温度: [A] [B]"], ["alarm=true", "ups.alarm=温度: [A] [B]"]),
-        ("OL ALARM", [""], ["alarm=true", "ups.alarm="]),
-        ("OL ALARM", [], ["alarm=true"]),
-        ("OL ALARM", ["A", "B"], ["alarm=true"]),
-        ("OL", ["Retained: check log"], ["alarm=false", "ups.alarm=Retained: check log"]),
-        ("OL XALARM", [], ["alarm=false"]),
+    for flags, rows, wanted in (
+        ("OL ALARM", "ups.alarm: 温度: [A] [B]\n", ["alarm=true", "ups.alarm=温度: [A] [B]"]),
+        ("OL ALARM", "ups.alarm: \n", ["alarm=true", "ups.alarm="]),
+        ("OL ALARM", "", ["alarm=true"]),
+        ("OL ALARM", "ups.alarm: A\nups.alarm: B\n", ["alarm=true"]),
+        ("OL", "ups.alarm: Retained: check log\n", ["alarm=false", "ups.alarm=Retained: check log"]),
+        ("OL XALARM", "", ["alarm=false"]),
+        ("OB ALARM", "ups.beeper.status: muted\nups.alarm: Overheat\n",
+         ["alarm=true", "ups.beeper.status=muted", "ups.alarm=Overheat"]),
+        ("OL", "ups.beeper.status: enabled\n", ["alarm=false", "ups.beeper.status=enabled"]),
+        ("OL", "ups.beeper.status: disabled\n", ["alarm=false", "ups.beeper.status=disabled"]),
+        ("OL ALARM", "ups.beeper.status: muted\nups.beeper.status: enabled\n", ["alarm=true"]),
+        ("OL", "ups.beeper.status: \n", ["alarm=false"]),
     ):
-        sample = f"ups.status: {flags}\n" + "".join(f"ups.alarm: {value}\n" for value in details)
+        sample = f"ups.status: {flags}\n" + rows
         output = subprocess.check_output([status, "--snapshot", "-"], input=sample, text=True, timeout=5)
-        actual = [line for line in output.splitlines() if line.startswith(("alarm=", "ups.alarm="))]
+        actual = [line for line in output.splitlines()
+                  if line.startswith(("alarm=", "ups.alarm=", "ups.beeper.status="))]
         if actual != wanted:
             raise SystemExit(f"Incorrect alarm flag or detail: {actual!r}")
     for flags, reports, charging in (

@@ -52,6 +52,7 @@ fn print_snapshot_readings(
         | "battery.packs.bad"
         | "input.source"
         | "input.transfer.reason"
+        | "ups.beeper.status"
         | "ups.test.result"
         | "ups.test.date") ||
         row.is_ambient_field("name") ||
