@@ -241,11 +241,32 @@ pub async fn Session::list_enum(
   ups : String,
   name : String,
 ) -> Array[String] {
+  self.read_enum(ups, name, Session::line)
+}
+
+///|
+/// Read allowed UTF-8 values in server order, including an empty choice.
+pub async fn Session::list_enum_utf8(
+  self : Session,
+  ups : String,
+  name : String,
+) -> Array[String] {
+  self.read_enum(ups, name, Session::utf8_fields)
+}
+
+///|
+async fn Session::read_enum(
+  self : Session,
+  ups : String,
+  name : String,
+  read_list_line : async (Session) -> Array[String],
+) -> Array[String] {
   let rows = self.query(
     "LIST ENUM " + quote_argument(ups) + " " + quote_argument(name),
     ["ENUM", ups, name],
     true,
     row_values=1,
+    read_list_line~,
   )
   rows.map(row => row[3])
 }

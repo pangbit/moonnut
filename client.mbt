@@ -537,6 +537,18 @@ pub async fn Client::list_enum(
 }
 
 ///|
+/// Read UTF-8 enum choices on a fresh connection.
+pub async fn Client::list_enum_utf8(
+  self : Client,
+  ups : String,
+  name : String,
+) -> Array[String] {
+  ignore(quote_argument(ups))
+  ignore(quote_argument(name))
+  self.with_session(session => session.list_enum_utf8(ups, name))
+}
+
+///|
 pub async fn Client::list_range(
   self : Client,
   ups : String,

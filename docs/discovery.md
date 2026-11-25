@@ -4,22 +4,24 @@
 
 ## English
 
-These APIs are unreleased GitHub main additions. The Mooncakes 0.1.0 package is
-unchanged. Discovery does not grant permission to change variables or execute
-commands. There is no `SET VAR`, `INSTCMD` or arbitrary-command API.
+These examples use the development version of MoonNUT. The discovery calls
+read the capabilities a server advertises. They require no variable writes or
+command execution.
 
 | Client method | Request | Result |
 | --- | --- | --- |
 | `list_rw(ups)` | `LIST RW` | `Array[Variable]`: variable name and current string value |
 | `list_rw_utf8(ups)` | `LIST RW` | Ordered names and current values, preserving UTF-8 text |
 | `list_enum(ups, name)` | `LIST ENUM` | Allowed string values in server order |
+| `list_enum_utf8(ups, name)` | `LIST ENUM` | UTF-8 choices in server order, including empty strings |
 | `list_range(ups, name)` | `LIST RANGE` | `Array[VariableRange]`: string `min` and `max` for every interval |
 | `list_commands(ups)` | `LIST CMD` | Command names in server order, without executing them |
 | `get_command_description(ups, command)` | `GET CMDDESC` | Server-provided command description |
 
 Use `get_var_type` to inspect `ENUM`/`RANGE` flags before requesting options.
 `get_var` or `list_rw` supplies the current value; ENUM rows do not mark a selected
-option. Range endpoints remain strings, including decimals, signs and leading
+option. For localized choices, compare the values from `--enum-utf8 UPS VARIABLE --json`
+with the current value from `--rw-utf8 UPS --json`. Range endpoints remain strings, including decimals, signs and leading
 zeroes. Multiple intervals are retained separately: `90..100` and `102..105`
 do not permit `101`. The client does not merge intervals, sort, coerce numbers,
 validate an intended write, or infer safety/authorization from metadata.
@@ -61,12 +63,13 @@ never `upsrw -s` or an `upscmd` command argument.
 
 ## 中文
 
-以上 API 属于 GitHub main 的未发布改进，Mooncakes 0.1.0 保持不变。发现可写变量或
-命令不代表获得写入/执行授权。本库不提供 `SET VAR`、`INSTCMD` 或任意命令接口。
+以下示例使用 MoonNUT 开发版本。能力发现接口只读取服务端公开的元数据，
+无需写入变量或执行设备命令。
 
 - `list_rw(ups)` 返回变量名及当前字符串值。
 - `list_rw_utf8(ups)` 保留 UTF-8 当前值。命令行用 `--rw-utf8 demo --json` 进行同一次只读查询。
 - `list_enum(ups, name)` 按服务端顺序返回候选字符串，不标注当前选中项。
+- `list_enum_utf8(ups, name)` 保留本地化的选项。用 `--enum-utf8 UPS VARIABLE --json` 读取后，可与 `--rw-utf8 UPS --json` 返回的当前值比较。
 - `list_range(ups, name)` 返回全部 `VariableRange`，每项含字符串 `min`、`max`。
 - `list_commands(ups)` 只列出命令名称，不执行命令。
 - `get_command_description(ups, command)` 只读取命令描述。

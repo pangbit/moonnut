@@ -55,6 +55,15 @@ def check_rw_utf8():
              [{"name": "ups.id", "value": "机房 A"}, {"name": "device.note", "value": ""}])
 
 
+def check_enum_utf8():
+    choices = ["市电模式", "电池模式", "Éco mode", ""]
+    reply = "BEGIN LIST ENUM demo ups.mode\n" + "".join(
+        f'ENUM demo ups.mode "{choice}"\n' for choice in choices
+    ) + "END LIST ENUM demo ups.mode\n"
+    run_case(b'LIST ENUM "demo" "ups.mode"\n', reply, ["--enum-utf8", "demo", "ups.mode"],
+             {"ups": "demo", "name": "ups.mode", "values": choices})
+
+
 def check_inventory():
     run_case(
         b"LIST VAR rack\n",
@@ -158,9 +167,10 @@ def main():
                  (b"LIST CLIENT desk\n", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk\n"),
              ])
     check_rw_utf8()
+    check_enum_utf8()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (26 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (27 cases)")
 
 
 if __name__ == "__main__":

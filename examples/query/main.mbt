@@ -30,7 +30,7 @@ priv enum Operation {
   VarType(String, String)
   Writable(String)
   WritableUtf8(String)
-  EnumValues(String, String)
+  EnumValues(String, String, Bool)
   Ranges(String, String)
   Commands(String)
   CommandDescription(String, String)
@@ -39,7 +39,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -285,8 +285,12 @@ async fn main {
           operation_set = true
           index += 2
         }
-        "--enum" if !operation_set && index + 2 < args.length() => {
-          operation = EnumValues(args[index + 1], args[index + 2])
+        "--enum" | "--enum-utf8" if !operation_set && index + 2 < args.length() => {
+          operation = EnumValues(
+            args[index + 1],
+            args[index + 2],
+            args[index] == "--enum-utf8",
+          )
           operation_set = true
           index += 3
         }
@@ -504,8 +508,9 @@ async fn main {
           println(types.join(" "))
         }
       }
-      EnumValues(ups, name) | VarValues(ups, name) => {
+      EnumValues(ups, name, _) | VarValues(ups, name) => {
         let values = match operation {
+          EnumValues(_, _, true) => client.list_enum_utf8(ups, name)
           VarValues(_, _) => client.get_var_values(ups, name)
           _ => client.list_enum(ups, name)
         }
