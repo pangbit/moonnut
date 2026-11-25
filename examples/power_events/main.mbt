@@ -84,7 +84,20 @@ fn observe_named(
   let watch = watches.get_or_init(ups, Watch::new)
   watch
   .observe(rows)
-  .map(event => { "ups": @json.to_json(ups), "event": @json.to_json(event) })
+  .map(event => {
+    let fields : Map[String, Json] = {
+      "ups": @json.to_json(ups),
+      "event": @json.to_json(event),
+    }
+    if event == "ONBATT" {
+      match rows.filter(row => row.name == "input.transfer.reason") {
+        [reason] if !reason.value.is_empty() =>
+          fields["input.transfer.reason"] = @json.to_json(reason.value)
+        _ => ()
+      }
+    }
+    @json.Json::object(fields)
+  })
 }
 
 ///|

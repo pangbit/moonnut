@@ -237,6 +237,10 @@ moon run --frozen --target native examples/power_events -- --named-snapshots \
 ```
 
 Each output line names the UPS that changed. Both repeated battery frames are silent.
+If the sample that emits `ONBATT` has exactly one nonempty
+`input.transfer.reason`, its JSON object also includes that NUT field verbatim.
+A later reason change during the same battery interval produces no extra event.
+A recovery event carries only the UPS name and `ONLINE`.
 
 ```jsonl
 {"ups":"alpha","event":"ONBATT"}
@@ -284,6 +288,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
+清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。
 
 MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snapshot(text)`。
 缺少或重复行返回 `None`，显式空值返回 `Some("")`。可用
@@ -301,3 +306,4 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
 当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
 每台设备独立去重。两台设备先后转为电池供电时，会分别输出带设备名的 `ONBATT`。
+触发 `ONBATT` 的同一份清单如果含唯一且非空的 `input.transfer.reason`，该设备的 JSON 事件也会保留其原文。
