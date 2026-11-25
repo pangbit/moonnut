@@ -29,3 +29,20 @@ test "a saved variable listing must be complete enough to parse every row" {
     Some("OL"),
   )
 }
+
+///|
+test "saved snapshots recognize a UTF-8 BOM only at the start of the file" {
+  let mark = "\u{FEFF}"
+  let data = mark + "ups.status: OB\r\nups.id: Rack" + mark + " B\r\n"
+  let rows = @moonnut.parse_upsc_snapshot(data)
+  assert_eq(rows[0].name, "ups.status")
+  assert_eq(rows[1].value, "Rack" + mark + " B")
+  assert_eq(@moonnut.status_from_upsc_snapshot(data), Some("OB"))
+  assert_eq(
+    @moonnut.status_from_upsc_snapshot(
+      "ups.id: Rack\n" + mark + "ups.status: OB",
+    ),
+    None,
+  )
+  assert_true(@moonnut.parse_upsc_snapshot(mark).is_empty())
+}
