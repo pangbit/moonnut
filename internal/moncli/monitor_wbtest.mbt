@@ -24,7 +24,7 @@ async test "saved upsc snapshots feed secondary notification rules offline" {
   let low = "battery.charge: 20\nups.status: OB LB VendorFlag\n"
   for listing in [online, low, low] {
     let status = @moonnut.status_from_upsc_snapshot(listing).unwrap()
-    monitor.parse_status(target, status, () => None, "", "", 0L)
+    monitor.parse_status(target, status, () => None, "", "")
   }
   assert_eq(monitor.events.map(event => event.kind), [
     "ONBATT", "LOWBATT", "OTHER",
@@ -38,13 +38,13 @@ async test "saved upsc snapshots feed secondary notification rules offline" {
 ///|
 async test "status transitions emit only expected events" {
   let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "OL chrg dischrg hb", () => None, "", "", 0L)
+  monitor.parse_status(target, "OL chrg dischrg hb", () => None, "", "")
   assert_eq(monitor.events, [])
-  monitor.parse_status(target, "OB", () => None, "", "", 0L)
-  monitor.parse_status(target, "OB", () => None, "", "", 0L)
-  monitor.parse_status(target, "OB LB", () => None, "", "", 0L)
-  monitor.parse_status(target, "OB LB custom", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL", () => None, "", "", 0L)
+  monitor.parse_status(target, "OB", () => None, "", "")
+  monitor.parse_status(target, "OB", () => None, "", "")
+  monitor.parse_status(target, "OB LB", () => None, "", "")
+  monitor.parse_status(target, "OB LB custom", () => None, "", "")
+  monitor.parse_status(target, "OL", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "ONBATT", "LOWBATT", "OTHER", "ONLINE", "NOTOTHER",
   ])
@@ -83,8 +83,8 @@ async test "EXEC passes the current target and event to the notifier" {
     path => {
       let config = load_config(path, 1000)
       let monitor = Monitor::new(config, () => 0L)
-      monitor.parse_status(config.targets[0], "OB", () => None, "", "", 0L)
-      monitor.parse_status(config.targets[1], "OL ECO", () => None, "", "", 0L)
+      monitor.parse_status(config.targets[0], "OB", () => None, "", "")
+      monitor.parse_status(config.targets[1], "OL ECO", () => None, "", "")
       assert_eq(
         @fs.read_file(dir + "/events").text(),
         "first@localhost:3494\nONBATT\n1\nUPS first@localhost:3494 on battery\n" +
@@ -113,24 +113,20 @@ async test "communication warnings follow initial and persistent states" {
 async test "communication warnings use the time of the observed status" {
   let mut clock = 0L
   let (monitor, target) = monitor_fixture(now=() => clock)
-  let observe : async (String, Int64, Int64) -> Unit = (
-    value,
-    started,
-    received,
-  ) => {
+  let observe : async (String, Int64) -> Unit = (value, received) => {
     clock = received
-    monitor.parse_status(target, value, () => None, "", "", started)
+    monitor.parse_status(target, value, () => None, "", "")
   }
-  observe("OL", 100L, 105L)
+  observe("OL", 105L)
   assert_eq(monitor.events, [])
-  observe("", 106L, 107L)
-  observe("", 108L, 109L)
+  observe("", 107L)
+  observe("", 109L)
   assert_eq(monitor.events.map(event => event.kind), ["COMMBAD"])
 
-  observe("", 109L, 110L)
+  observe("", 110L)
   assert_eq(monitor.events.map(event => event.kind), ["COMMBAD", "NOCOMM"])
-  observe("OL", 111L, 112L)
-  observe("OL", 112L, 113L)
+  observe("OL", 112L)
+  observe("OL", 113L)
   assert_eq(monitor.events.map(event => event.kind), [
     "COMMBAD", "NOCOMM", "COMMOK",
   ])
@@ -141,22 +137,22 @@ async test "communication warnings use the time of the observed status" {
 async test "synthetic secondary notifications recover before NOCOMM" {
   let mut clock = 105L
   let (monitor, target) = monitor_fixture(now=() => clock)
-  monitor.parse_status(target, "OL", () => None, "", "", 100L)
+  monitor.parse_status(target, "OL", () => None, "", "")
   assert_eq(monitor.events, [])
 
   clock = 106L
-  monitor.parse_status(target, "", () => None, "", "", 106L)
+  monitor.parse_status(target, "", () => None, "", "")
   clock = 108L
-  monitor.parse_status(target, "", () => None, "", "", 107L)
+  monitor.parse_status(target, "", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), ["COMMBAD"])
 
   clock = 109L
-  monitor.parse_status(target, "OB", () => None, "fixture:ECO", "", 109L)
+  monitor.parse_status(target, "OB", () => None, "fixture:ECO", "")
   let recovered = ["COMMBAD", "COMMOK", "ECO", "ONBATT"]
   assert_eq(monitor.events.map(event => event.kind), recovered)
 
   clock = 110L
-  monitor.parse_status(target, "OB ECO", () => None, "fixture:ECO", "", 110L)
+  monitor.parse_status(target, "OB ECO", () => None, "fixture:ECO", "")
   assert_eq(monitor.events.map(event => event.kind), recovered)
 }
 
@@ -203,7 +199,7 @@ async test "communication recovers when optional buzzwords are unsupported" {
       // Exercise status processing on a connected session without logging in.
       for now in [100L, 101L, 102L, 103L] {
         clock = now
-        monitor.poll_connected(target, session, now)
+        monitor.poll_connected(target, session)
       }
       session.disconnect()
       peer.wait()
@@ -244,18 +240,17 @@ test "custom notification formatting preserves UPS and extra values" {
 
 ///|
 async test "extended status tokens ignore case and alarm text changes emit reference events" {
-  let (monitor, target) = monitor_fixture()
+  let (monitor, target) = monitor_fixture(now=() => 100L)
   monitor.parse_status(
     target,
     "ob cal off bypass eco alarm over trim boost fsd rb",
     () => Some("first"),
     "",
     "",
-    100L,
   )
-  monitor.parse_status(target, "ol", () => None, "", "", 101L)
-  monitor.parse_status(target, "ALARM", () => Some("second"), "", "", 102L)
-  monitor.parse_status(target, "OL", () => None, "", "", 103L)
+  monitor.parse_status(target, "ol", () => None, "", "")
+  monitor.parse_status(target, "ALARM", () => Some("second"), "", "")
+  monitor.parse_status(target, "OL", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "ONBATT", "CAL", "OFF", "BYPASS", "ECO", "ALARM", "OVER", "TRIM", "BOOST", "FSD",
     "REPLBATT", "NOTCAL", "NOTOFF", "NOTBYPASS", "NOTALARM", "NOTOVER", "NOTTRIM",
@@ -273,15 +268,17 @@ async test "extended status tokens ignore case and alarm text changes emit refer
 
 ///|
 async test "alarm read failures and replacement battery warnings follow reference timing" {
-  let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "ALARM", () => None, "", "", 100L)
-  monitor.parse_status(target, "ALARM", () => None, "", "", 101L)
-  monitor.parse_status(target, "ALARM", () => Some(""), "", "", 102L)
-  monitor.parse_status(target, "ALARM", () => Some("changed"), "", "", 103L)
-  monitor.parse_status(target, "OL", () => None, "", "", 104L)
-  monitor.parse_status(target, "OL RB", () => None, "", "", 200L)
-  monitor.parse_status(target, "OL RB", () => None, "", "", 210L)
-  monitor.parse_status(target, "OL RB", () => None, "", "", 211L)
+  let mut clock = 200L
+  let (monitor, target) = monitor_fixture(now=() => clock)
+  monitor.parse_status(target, "ALARM", () => None, "", "")
+  monitor.parse_status(target, "ALARM", () => None, "", "")
+  monitor.parse_status(target, "ALARM", () => Some(""), "", "")
+  monitor.parse_status(target, "ALARM", () => Some("changed"), "", "")
+  monitor.parse_status(target, "OL", () => None, "", "")
+  for observed in [200L, 210L, 211L] {
+    clock = observed
+    monitor.parse_status(target, "OL RB", () => None, "", "")
+  }
   assert_eq(monitor.events.map(event => event.kind), [
     "ALARM", "ALARM", "NOTALARM", "REPLBATT", "REPLBATT",
   ])
@@ -296,12 +293,41 @@ async test "alarm read failures and replacement battery warnings follow referenc
 }
 
 ///|
+async test "replacement battery warnings use the time the RB token is processed" {
+  let mut clock = 109L
+  let (monitor, target) = monitor_fixture(now=() => clock)
+  target.last_rb_warning = 100L
+  let saved = "ups.status: OL ALARM RB\n"
+  monitor.parse_status(
+    target,
+    @moonnut.status_from_upsc_snapshot(saved).unwrap(),
+    () => {
+      clock = 111L
+      Some("Fan service")
+    },
+    "",
+    "",
+  )
+  assert_eq(target.last_success, 109L)
+  assert_eq(target.last_rb_warning, 111L)
+  clock = 121L
+  monitor.parse_status(target, "OL RB", () => None, "", "")
+  assert_eq(target.last_rb_warning, 111L)
+  clock = 122L
+  monitor.parse_status(target, "OL RB", () => None, "", "")
+  assert_eq(target.last_rb_warning, 122L)
+  assert_eq(monitor.events.map(event => event.kind), [
+    "ALARM", "REPLBATT", "NOTALARM", "REPLBATT",
+  ])
+}
+
+///|
 async test "eco buzzwords preserve the selected upstream predicate" {
   let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "OL", () => None, "VENDOR:NORMAL", "", 0L)
-  monitor.parse_status(target, "OL", () => None, ":ECO:ESS:HE:SMART", "", 0L)
-  monitor.parse_status(target, "OL", () => None, "", "vendor:HE", 0L)
-  monitor.parse_status(target, "OL", () => None, "", "", 0L)
+  monitor.parse_status(target, "OL", () => None, "VENDOR:NORMAL", "")
+  monitor.parse_status(target, "OL", () => None, ":ECO:ESS:HE:SMART", "")
+  monitor.parse_status(target, "OL", () => None, "", "vendor:HE")
+  monitor.parse_status(target, "OL", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "ECO", "NOTECO", "ECO", "NOTECO",
   ])
@@ -310,11 +336,11 @@ async test "eco buzzwords preserve the selected upstream predicate" {
 ///|
 async test "mode-derived ECO precedes ONBATT and deduplicates status tokens" {
   let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "OL", () => None, "", "", 100L)
-  monitor.parse_status(target, "OB", () => None, "fixture:ECO", "", 101L)
+  monitor.parse_status(target, "OL", () => None, "", "")
+  monitor.parse_status(target, "OB", () => None, "fixture:ECO", "")
   assert_eq(monitor.events.map(event => event.kind), ["ECO", "ONBATT"])
 
-  monitor.parse_status(target, "OB ECO", () => None, "fixture:ECO", "", 102L)
+  monitor.parse_status(target, "OB ECO", () => None, "fixture:ECO", "")
   assert_eq(monitor.events.map(event => event.kind), ["ECO", "ONBATT"])
 }
 
@@ -327,7 +353,6 @@ async test "early clearing uses case-sensitive substrings before token processin
     () => Some("first"),
     "",
     "",
-    0L,
   )
   monitor.parse_status(
     target,
@@ -335,7 +360,6 @@ async test "early clearing uses case-sensitive substrings before token processin
     () => Some("second"),
     "",
     "",
-    0L,
   )
   monitor.parse_status(
     target,
@@ -343,7 +367,6 @@ async test "early clearing uses case-sensitive substrings before token processin
     () => None,
     "",
     "",
-    0L,
   )
   assert_eq(monitor.events.map(event => event.kind), [
     "CAL", "OFF", "BYPASS", "ALARM", "OVER", "TRIM", "BOOST", "ECO", "LOWBATT", "NOTCAL",
@@ -367,15 +390,15 @@ async test "early clearing uses case-sensitive substrings before token processin
 ///|
 async test "other notifications preserve duplicates and input order while tracking unique tokens" {
   let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "OL zebra dup alpha dup", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL dup zebra alpha dup", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL alpha", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL alpha alpha", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL CuStOm dup", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL custom dup", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL custom dup beta", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL beta custom dup", () => None, "", "", 0L)
+  monitor.parse_status(target, "OL zebra dup alpha dup", () => None, "", "")
+  monitor.parse_status(target, "OL dup zebra alpha dup", () => None, "", "")
+  monitor.parse_status(target, "OL alpha", () => None, "", "")
+  monitor.parse_status(target, "OL alpha alpha", () => None, "", "")
+  monitor.parse_status(target, "OL", () => None, "", "")
+  monitor.parse_status(target, "OL CuStOm dup", () => None, "", "")
+  monitor.parse_status(target, "OL custom dup", () => None, "", "")
+  monitor.parse_status(target, "OL custom dup beta", () => None, "", "")
+  monitor.parse_status(target, "OL beta custom dup", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "OTHER", "OTHER", "NOTOTHER", "OTHER", "OTHER",
   ])
@@ -402,11 +425,11 @@ async test "alarm text history is shared by targets in monitor order" {
   let (monitor, first) = monitor_fixture()
   let second = new_target("second", "1", "user", "pass", "secondary", 1000)
   monitor.config.targets.push(second)
-  monitor.parse_status(first, "ALARM", () => Some("first"), "", "", 0L)
-  monitor.parse_status(first, "ALARM", () => Some("first"), "", "", 0L)
-  monitor.parse_status(second, "ALARM", () => Some("second"), "", "", 0L)
-  monitor.parse_status(first, "ALARM", () => Some("first"), "", "", 0L)
-  monitor.parse_status(second, "ALARM", () => Some("second"), "", "", 0L)
+  monitor.parse_status(first, "ALARM", () => Some("first"), "", "")
+  monitor.parse_status(first, "ALARM", () => Some("first"), "", "")
+  monitor.parse_status(second, "ALARM", () => Some("second"), "", "")
+  monitor.parse_status(first, "ALARM", () => Some("first"), "", "")
+  monitor.parse_status(second, "ALARM", () => Some("second"), "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "ALARM", "ALARM", "ALARM", "ALARM",
   ])
@@ -419,8 +442,8 @@ async test "alarm text history is shared by targets in monitor order" {
 ///|
 async test "line power transitions follow status token order" {
   let (monitor, target) = monitor_fixture()
-  monitor.parse_status(target, "OL OB", () => None, "", "", 0L)
-  monitor.parse_status(target, "OL OB OL", () => None, "", "", 0L)
+  monitor.parse_status(target, "OL OB", () => None, "", "")
+  monitor.parse_status(target, "OL OB OL", () => None, "", "")
   assert_eq(monitor.events.map(event => event.kind), [
     "ONBATT", "ONLINE", "ONBATT", "ONLINE",
   ])

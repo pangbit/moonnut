@@ -77,8 +77,8 @@ async test "notification rules suppress combined EXEC and IGNORE in either order
         let rule = config.rules["ONBATT"]
         assert_true(rule.exec && rule.ignore)
         let monitor = Monitor::new(config, () => 0L)
-        monitor.parse_status(config.targets[0], "OB", () => None, "", "", 0L)
-        monitor.parse_status(config.targets[0], "OL", () => None, "", "", 0L)
+        monitor.parse_status(config.targets[0], "OB", () => None, "", "")
+        monitor.parse_status(config.targets[0], "OL", () => None, "", "")
         assert_eq(monitor.events.map(event => event.kind), ["ONLINE"])
       },
     )

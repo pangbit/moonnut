@@ -50,7 +50,8 @@ OB/LB/OFF/BYPASS/ALARM/OVER/FSD states use `POLLFREQALERT`.
 - The initial OL does not produce ONLINE. OL→OB emits ONBATT; OB→OL emits ONLINE.
   Mixed OL/OB sequences are processed in input-token order.
 - Uppercase LB emits LOWBATT once per transition. RB emits REPLBATT with
-  `RBWARNTIME` and the reference's strict `>` interval.
+  a strict `>` interval measured when the RB token is read. Time spent
+  reading another target or an earlier ALARM token counts toward `RBWARNTIME`.
 - CAL, OFF, BYPASS, ECO, OVER, TRIM and BOOST emit their stock notifications on
   entry and the corresponding NOT* notification when cleared. Early clearing uses
   the reference's case-sensitive substring checks before case-insensitive token

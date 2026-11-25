@@ -211,7 +211,6 @@ async fn Monitor::parse_status(
   alarm_reader : async () -> String?,
   buzzword : String,
   buzzword_x : String,
-  now : Int64,
 ) -> Unit {
   if value.is_empty() {
     self.comm_failed(target)
@@ -308,11 +307,13 @@ async fn Monitor::parse_status(
           self.notify(target, "LOWBATT", "")
           target.low_batt = true
         }
-      "RB" =>
+      "RB" => {
+        let now = (self.now)()
         if now - target.last_rb_warning > self.config.rb_warning {
           self.notify(target, "REPLBATT", "")
           target.last_rb_warning = now
         }
+      }
       "CAL" =>
         if !target.cal {
           self.notify(target, "CAL", "")
@@ -379,11 +380,7 @@ async fn Monitor::parse_status(
 }
 
 ///|
-async fn Monitor::poll_target(
-  self : Monitor,
-  target : MonitorTarget,
-  now : Int64,
-) -> Unit {
+async fn Monitor::poll_target(self : Monitor, target : MonitorTarget) -> Unit {
   if !self.ensure_connected(target) {
     self.comm_failed(target)
     return
@@ -392,7 +389,7 @@ async fn Monitor::poll_target(
     self.comm_failed(target)
     return
   }
-  self.poll_connected(target, session, now)
+  self.poll_connected(target, session)
 }
 
 ///|
@@ -400,7 +397,6 @@ async fn Monitor::poll_connected(
   self : Monitor,
   target : MonitorTarget,
   session : @moonnut.Session,
-  now : Int64,
 ) -> Unit {
   try {
     let status = session.get_var_values(target.ups, "ups.status").join(" ")
@@ -416,7 +412,6 @@ async fn Monitor::poll_connected(
       () => read_alarm(target),
       buzzword,
       buzzword_x,
-      now,
     )
   } catch {
     _ => self.comm_failed(target)
@@ -425,9 +420,8 @@ async fn Monitor::poll_connected(
 
 ///|
 async fn Monitor::poll_once(self : Monitor) -> Unit {
-  let now = (self.now)()
   for target in self.config.targets {
-    self.poll_target(target, now)
+    self.poll_target(target)
   }
 }
 
