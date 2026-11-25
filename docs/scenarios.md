@@ -55,6 +55,10 @@ python3 scripts/sample_services_integration.py _build/native/debug/build/example
 python3 scripts/sample_services_integration.py --offline-at-start _build/native/debug/build/examples/sample_services/sample_services.exe
 ```
 
+With `--stream`, each sample reaches stdout as soon as its endpoint replies.
+Run the fixture with `--pending-read` to hold the first service's reply until
+the second service's output arrives.
+
 两端可以使用同一 UPS 名称。通过标准输入显式重连，健康端继续使用原来的连接。
 
 ## 中文

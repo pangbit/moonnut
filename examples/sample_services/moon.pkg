@@ -8,6 +8,10 @@ import {
   "pangbit/moonnut",
 }
 
+import {
+  "moonbitlang/async/socket",
+} for "wbtest"
+
 pkgtype(kind: "executable")
 
 supported_targets = "native"

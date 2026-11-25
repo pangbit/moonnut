@@ -49,40 +49,83 @@ async fn Service::sample(self : Service, ups : String, retry~ : Bool) -> Json {
 }
 
 ///|
-async fn main {
-  guard @env.args()[1:] is [port_a, port_b, ups] else {
-    fail("Usage: sample_services LOOPBACK_PORT_A LOOPBACK_PORT_B UPS")
-  }
-  let services : Array[Service] = []
-  defer (for service in services {
-    if service.session is Some(session) {
-      session.close()
+async fn monitor(
+  clients : Array[@moonnut.Client],
+  ups : String,
+  stream~ : Bool,
+  next_action~ : async () -> String?,
+  emit~ : async (Json) -> Unit,
+  start~ : async (Service) -> Unit = Service::connect,
+) -> Unit {
+  @async.with_task_group(group => {
+    let inboxes : Array[@async.Queue[Bool]] = []
+    let completed : @async.Queue[(Int32, Json)] = @async.Queue(
+      kind=Blocking(clients.length()),
+    )
+    for index, client in clients {
+      let inbox : @async.Queue[Bool] = @async.Queue(kind=Blocking(1))
+      inboxes.push(inbox)
+      group.spawn_bg(no_wait=true, () => {
+        let service : Service = { client, session: None, }
+        defer (if service.session is Some(session) { session.close() })
+        start(service)
+        for ;; {
+          let retry = inbox.get()
+          let sample = service.sample(ups, retry~)
+          completed.put((index, sample))
+        }
+      })
+    }
+    let mut round = 0
+    while next_action() is Some(action) {
+      let retry = match action {
+        "poll" => false
+        "retry" => true
+        _ => fail("Expected poll or retry")
+      }
+      round += 1
+      for inbox in inboxes {
+        inbox.put(retry)
+      }
+      let samples : Array[Json] = Array::make(clients.length(), Json::null())
+      for _ in clients {
+        let (index, sample) = completed.get()
+        if stream {
+          emit({ "round": @json.to_json(round), "sample": sample })
+        } else {
+          samples[index] = sample
+        }
+      }
+      if !stream {
+        emit({ "round": @json.to_json(round), "samples": samples })
+      }
     }
   })
-  for port in [port_a, port_b] {
-    let client = @moonnut.Client::new(
+}
+
+///|
+async fn main {
+  let (port_a, port_b, ups, stream) = match @env.args()[1:] {
+    [a, b, ups] => (a, b, ups, false)
+    ["--stream", a, b, ups] => (a, b, ups, true)
+    _ =>
+      fail(
+        "Usage: sample_services [--stream] LOOPBACK_PORT_A LOOPBACK_PORT_B UPS",
+      )
+  }
+  let clients = [port_a, port_b].map(port => {
+    @moonnut.Client::new(
       "127.0.0.1",
       port=@string.parse_int(port),
       security=Plaintext,
       connect_timeout_ms=1000,
     )
-    let service : Service = { client, session: None, }
-    services.push(service)
-    service.connect()
-  }
-  let mut round = 0
-  while @stdio.stdin.read_until("\n") is Some(action) {
-    let retry = match action {
-      "poll" => false
-      "retry" => true
-      _ => fail("Expected poll or retry")
-    }
-    round += 1
-    let samples = []
-    for service in services {
-      samples.push(service.sample(ups, retry~))
-    }
-    let row : Json = { "round": @json.to_json(round), "samples": samples }
-    @stdio.stdout.write(row.stringify() + "\n")
-  }
+  })
+  monitor(
+    clients,
+    ups,
+    stream~,
+    next_action=() => @stdio.stdin.read_until("\n"),
+    emit=row => @stdio.stdout.write(row.stringify() + "\n"),
+  )
 }

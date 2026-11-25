@@ -23,17 +23,59 @@ def accept(stack, listener):
     return conn, stack.enter_context(conn.makefile("rb"))
 
 
-def reply(stream, status, charge):
-    conn, reader = stream
-    request = reader.readline()
+def read_request(stream):
+    request = stream[1].readline()
     assert request == b"LIST VAR rack\n", request
-    conn.sendall((
+
+
+def send_values(stream, status, charge):
+    stream[0].sendall((
         "BEGIN LIST VAR rack\n"
         f'VAR rack ups.status "{status}"\n'
         f'VAR rack battery.charge "{charge}"\n'
         "END LIST VAR rack\n"
     ).encode())
     return {"values": {"ups.status": [status], "battery.charge": [charge]}}
+
+
+def reply(stream, status, charge):
+    read_request(stream)
+    return send_values(stream, status, charge)
+
+
+def check_pending_read(executable):
+    with ExitStack() as stack:
+        a, b = bind_endpoint(stack), bind_endpoint(stack)
+        for endpoint in (a, b):
+            endpoint.listen(1)
+        ports = [s.getsockname()[1] for s in (a, b)]
+        process = subprocess.Popen(
+            [str(executable), "--stream", *map(str, ports), "rack"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+        )
+        try:
+            left, right = accept(stack, a), accept(stack, b)
+            process.stdin.write(b"poll\n")
+            read_request(left)
+
+            def expect(port, values):
+                assert select.select([process.stdout], [], [], 4)[0], "no sample"
+                row = json.loads(process.stdout.readline())
+                assert row == {"round": 1, "sample": {
+                    "host": "127.0.0.1", "port": port, "ups": "rack", **values,
+                }}, row
+
+            expect(ports[1], reply(right, "OB", "84"))
+            # Receipt of B's complete stdout record releases A's pending reply.
+            expect(ports[0], send_values(left, "OL", "95"))
+            out, err = process.communicate(timeout=4)
+            assert (process.returncode, out, err) == (0, b"", b""), (out, err)
+            assert left[1].read(1) == right[1].read(1) == b"", "extra request"
+            assert not select.select([a, b], [], [], 0)[0], "extra connection"
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
 
 
 def check(executable, offline_at_start=False):
@@ -100,12 +142,20 @@ def check(executable, offline_at_start=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--offline-at-start", action="store_true",
-                        help="bring the first service online between rounds")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--offline-at-start", action="store_true",
+                          help="bring the first service online between rounds")
+    scenario.add_argument("--pending-read", action="store_true",
+                          help="hold A's first reply until B's sample reaches stdout")
     parser.add_argument("sampler", type=Path, help="path to the sample_services executable")
     args = parser.parse_args()
-    check(args.sampler.resolve(strict=True), args.offline_at_start)
-    if args.offline_at_start:
-        print("Passed 5 rounds: 10 source-qualified records, 1 connection each to A and B.")
+    executable = args.sampler.resolve(strict=True)
+    if args.pending_read:
+        check_pending_read(executable)
+        print("Passed: B reached stdout before A's first reply; one read per service.")
     else:
-        print("Passed 4 rounds: 8 source-qualified records, 2 connections to A and 1 to B.")
+        check(executable, args.offline_at_start)
+        if args.offline_at_start:
+            print("Passed 5 rounds: 10 source-qualified records, 1 connection each to A and B.")
+        else:
+            print("Passed 4 rounds: 8 source-qualified records, 2 connections to A and 1 to B.")
