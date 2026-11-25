@@ -352,6 +352,29 @@ sample number and error code to stderr and continues with the next requested
 listing. The next valid reading is compared with the last valid reading. Any
 skipped sample makes the final exit status 1, even after recovery.
 
+### Compare two saved readings
+
+To find changes in two complete `upsc UPS` listings from the same UPS, use the
+offline comparison with a native build of `examples/query`:
+
+```sh
+python3 scripts/compare_upsc_snapshots.py samples/ups.txt samples/on-battery.txt
+```
+
+The sample reports the change in charge from `95` to `60` and in status from
+`OL CHRG` to `OB DISCHRG`. The two decimal voltage readings are omitted.
+Use `--query PATH` for a separately built native executable. It parses both
+files through `--snapshot`. The files themselves carry no service address.
+
+Like NUT 2.8.4's [nut-dumpdiff](https://github.com/networkupstools/nut/blob/v2.8.4/tools/nut-dumpdiff.sh),
+the report filters unsigned integer or decimal readings on names ending in
+`power`, `load`, `voltage`, `current`, `frequency`, `temperature` or `humidity`.
+Other rows remain eligible, including missing and newly reported status fields.
+It ignores row order and differences in the amount of horizontal whitespace.
+Each `-` line comes from the earlier capture and each `+` line from the later
+capture. Exit status is 0 for reported changes, 1 for no reportable change,
+and 2 for an input or executable error.
+
 ### Replay interleaved snapshots from several UPSes
 
 From this source checkout, pass a stable UPS label before each file. If two
