@@ -147,13 +147,13 @@ def rw_case(label, name, description, flags, listed_value, current_reply, expect
     return label, 'RW', reply, code, f'[{name}]\n{description}\n{details}', stderr, reads
 
 
-# The driver can mark its data stale between the catalogue and GET VAR.
+# GET VAR can report stale data or reach EOF before returning the current value.
 RW_LIST_CASES = [
     rw_case('rw-string', 'ups.id', 'Unit identifier', 'STRING:16', 'Test unit',
             b'VAR demo ups.id "Test unit"\n',
             (0, 'Type: STRING\nMaximum length: 16\nValue: Test unit\n\n', '')),
 ] + [
-    rw_case(f'rw-stale-{kind}', name, description, flags, value, b'ERR DATA-STALE\n',
+    rw_case(f'rw-{failure}-{kind}', name, description, flags, value, reply,
             (1, '', f"do_{kind}: can't get current value of {name}\n"))
     for kind, name, description, flags, value in (
         ('string', 'ups.id', 'Unit identifier', 'STRING:16', 'Test unit'),
@@ -161,6 +161,7 @@ RW_LIST_CASES = [
         ('enum', 'ups.beeper.status', 'Beeper status', 'ENUM STRING:16', 'enabled'),
         ('range', 'input.transfer.low', 'Low transfer voltage', 'RANGE NUMBER', '95'),
     )
+    for failure, reply in [('stale', b'ERR DATA-STALE\n'), ('current-value-eof', b'')]
 ]
 
 # The variable or the connection can disappear after GET TYPE and GET VAR.

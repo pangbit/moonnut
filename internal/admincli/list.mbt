@@ -24,7 +24,7 @@ async fn writable_value(
   operation : String,
 ) -> String {
   session.get_var(ups, name) catch {
-    @moonnut.NutError::Server(_) =>
+    @moonnut.NutError::Server(_) | @moonnut.NutError::UnexpectedEof =>
       raise CliFailure(operation + ": can't get current value of " + name)
     error => raise error
   }
