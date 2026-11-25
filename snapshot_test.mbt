@@ -1,4 +1,31 @@
 ///|
+test "battery charge keeps measured percentages, opaque estimates and thresholds distinct" {
+  for
+    (name, raw, expected) in [
+      (
+        "battery.charge",
+        "019.50",
+        Some(@moonnut.BatteryChargeReading::ReportedPercent(19.5)),
+      ),
+      ("battery.charge", "0", Some(ReportedPercent(0.0))),
+      ("battery.charge.approx", "<85", Some(Approximation("<85"))),
+      ("battery.charge.approx", " > 75% ", Some(Approximation(" > 75% "))),
+      ("battery.charge.approx", "mid range", Some(Approximation("mid range"))),
+      ("battery.charge.low", "020", Some(LowThreshold(20.0))),
+      ("battery.charge.warning", "050", Some(WarningThreshold(50.0))),
+      ("battery.charge.restart", "30", Some(RestartThreshold(30.0))),
+      ("battery.charge", "<85", None),
+      ("battery.charge", "NaN", None),
+      ("battery.charge.approx", " ", None),
+      ("outlet.1.battery.charge.low", "80", None),
+    ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.battery_charge_reading(), expected)
+    assert_eq(row.value, raw)
+  }
+}
+
+///|
 test "power readings distinguish current watts and volt-amperes by source" {
   for
     (name, raw, expected) in [

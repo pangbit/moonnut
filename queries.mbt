@@ -39,6 +39,38 @@ fn Variable::finite_number(self : Variable) -> Double? {
 }
 
 ///|
+/// Battery charge as reported by a NUT variable. Threshold variants are
+/// configuration percentages; Approximation keeps the device's opaque text.
+#derive(Eq, @debug.Debug)
+pub(all) enum BatteryChargeReading {
+  ReportedPercent(Double)
+  Approximation(String)
+  LowThreshold(Double)
+  WarningThreshold(Double)
+  RestartThreshold(Double)
+}
+
+///|
+pub extend BatteryChargeReading with Eq::{equal, not_equal}
+
+///|
+pub extend BatteryChargeReading with @debug.Debug::{to_repr}
+
+///|
+/// Classify a battery charge row without using thresholds to infer UPS status.
+pub fn Variable::battery_charge_reading(self : Variable) -> BatteryChargeReading? {
+  match self.name {
+    "battery.charge" => self.finite_number().map(n => ReportedPercent(n))
+    "battery.charge.approx" =>
+      if self.value.trim().is_empty() { None } else { Some(Approximation(self.value)) }
+    "battery.charge.low" => self.finite_number().map(n => LowThreshold(n))
+    "battery.charge.warning" => self.finite_number().map(n => WarningThreshold(n))
+    "battery.charge.restart" => self.finite_number().map(n => RestartThreshold(n))
+    _ => None
+  }
+}
+
+///|
 fn is_power_source(source : StringView) -> Bool {
   if source == "ups" || source == "outlet" {
     return true

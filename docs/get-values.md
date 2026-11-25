@@ -94,6 +94,13 @@ and `ambient.N.temperature`. For a row containing `-02.50`, the result is
 and unreadable values return `None`. NUT uses both `ambient` and `ambient.0`
 for the default external sensor. The variable name identifies the reported row.
 
+To read battery charge, match `row.battery_charge_reading()` on a live or
+saved row. `battery.charge` gives `ReportedPercent(value)`, and
+`battery.charge.approx` gives `Approximation(text)`, preserving values such as
+`<85` or `> 75%` verbatim. Low, warning and restart configuration rows have
+separate threshold variants. Use `row.value` for the original numeric spelling
+and the `LB` token in `ups.status` for the device's low-battery indication.
+
 For a power meter, call `row.power_reading()` on the same live or saved variable
 rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent
 power. NUT's ePDU sample reports both `outlet.4.realpower: 28.00` and

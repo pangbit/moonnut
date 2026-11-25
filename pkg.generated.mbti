@@ -43,6 +43,18 @@ pub suberror NutError {
 pub fn NutError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BatteryChargeReading {
+  ReportedPercent(Double)
+  Approximation(String)
+  LowThreshold(Double)
+  WarningThreshold(Double)
+  RestartThreshold(Double)
+}
+pub fn BatteryChargeReading::equal(Self, Self) -> Bool
+pub fn BatteryChargeReading::not_equal(Self, Self) -> Bool
+pub fn BatteryChargeReading::to_repr(Self) -> @debug.Repr
+
 pub struct Client {
   // private fields
 }
@@ -358,6 +370,7 @@ pub(all) struct Variable {
   name : String
   value : String
 }
+pub fn Variable::battery_charge_reading(Self) -> BatteryChargeReading?
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::not_equal(Self, Self) -> Bool
 pub fn Variable::power_reading(Self) -> PowerReading?
