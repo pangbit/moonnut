@@ -1,11 +1,11 @@
 name: Read-only client checks
 on:
   push:
-    branches: [review/public-client]
+    branches: [review/public-client, main]
   # The filter selects the PR base. Review main's workflows and obtain
   # maintainer approval before opening a PR against main.
   pull_request:
-    branches: [review/public-client]
+    branches: [review/public-client, main]
 
 permissions:
   contents: read
