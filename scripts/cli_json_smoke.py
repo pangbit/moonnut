@@ -50,6 +50,19 @@ def run_case(command, response, args, expected=None, *, success=True, followups=
     return result
 
 
+def check_query_port():
+    # An empty device selection exercises argument parsing without opening a connection.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MOONNUT_")}
+    for port in ("not-a-port", "0", "65536", "1", "65535"):
+        result = subprocess.run([str(BINARY), "127.0.0.1", port, "--plaintext", "--device-snapshots"],
+                                capture_output=True, text=True, timeout=5, env=env)
+        if port in ("1", "65535"):
+            assert (result.returncode, result.stdout, result.stderr) == (0, "[]\n", "")
+        else:
+            assert (result.returncode, result.stdout, result.stderr) == (
+                1, "", "Port must be an integer from 1 to 65535.\n")
+
+
 def check_scalar_errors():
     request = b"GET VAR demo ups.contact\n"
     for flag, code in [("--get", "DATA-STALE"), ("--get-utf8", "VAR-NOT-SUPPORTED"),
@@ -295,11 +308,12 @@ def main():
     check_enum_utf8()
     check_variable_options()
     check_device_snapshots()
+    check_query_port()
     check_scalar_errors()
     check_inventory()
     check_selected_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (53 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (58 cases)")
 
 
 if __name__ == "__main__":

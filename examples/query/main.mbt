@@ -481,9 +481,14 @@ async fn main {
         }
       }
     }
+    let port = @string.parse_int(args[2]) catch { _ => 0 }
+    guard port >= 1 && port <= 65535 else {
+      @stdio.stderr.write("Port must be an integer from 1 to 65535.\n")
+      @env.exit(1)
+    }
     let client = @moonnut.Client::new(
       args[1],
-      port=@string.parse_int(args[2]),
+      port~,
       security~,
       username?=@env.get_env_var("MOONNUT_USERNAME"),
       password?=@env.get_env_var("MOONNUT_PASSWORD"),
