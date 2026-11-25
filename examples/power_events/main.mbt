@@ -4,7 +4,7 @@ priv struct Watch {
   mut low : Bool
   mut overloaded : Bool
   mut alarm : Bool
-  mut alarm_text : String?
+  mut alarm_text : String
 }
 
 ///|
@@ -14,7 +14,7 @@ fn Watch::new() -> Watch {
     low: false,
     overloaded: false,
     alarm: false,
-    alarm_text: None,
+    alarm_text: "",
   }
 }
 
@@ -46,7 +46,7 @@ fn Watch::observe(
   let alarm = @moonnut.str_contains_token(raw, "ALARM")
   if self.alarm && !alarm {
     events.push("NOTALARM")
-    self.alarm_text = None
+    self.alarm_text = ""
   }
   let online = @moonnut.str_contains_token(raw, "OL")
   let battery = @moonnut.str_contains_token(raw, "OB")
@@ -64,11 +64,11 @@ fn Watch::observe(
   }
   self.low = low
   if alarm {
-    if !self.alarm || (alarm_text is Some(_) && self.alarm_text != alarm_text) {
+    if !self.alarm || (alarm_text is Some(text) && self.alarm_text != text) {
       events.push("ALARM " + alarm_text.unwrap_or("n/a"))
     }
-    if alarm_text is Some(_) {
-      self.alarm_text = alarm_text
+    if alarm_text is Some(text) {
+      self.alarm_text = text
     }
   }
   self.alarm = alarm

@@ -227,6 +227,8 @@ and leaves stdout empty. Omit `--json` for tab-separated output.
 The [power events example](../examples/power_events/main.mbt) prints changes
 in line power, low battery, overload and alarm text. For example,
 changing `ups.alarm` during a continuing `ALARM` produces a new message.
+If the first alarm has no detail row, it prints `ALARM n/a`. A later empty
+detail stays silent until text has actually been reported and changes.
 It uses one evaluator for both inputs. These example rules cover the uppercase
 flags `OL`, `OB`, `LB`, `OVER` and `ALARM`. An explicit `OVER` produces one
 `OVER` event. The first subsequent valid status without that token produces

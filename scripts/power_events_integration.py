@@ -20,11 +20,11 @@ FRAMES = [
 EXPECTED = "ALARM 温度偏高\nALARM 输入异常\nNOTALARM\n"
 
 
-def check(binary):
+def check_alarm_events(binary, frames, expected):
     with tempfile.TemporaryDirectory() as tmp:
         files = []
         listings = []
-        for index, (status, alarm) in enumerate(FRAMES, 1):
+        for index, (status, alarm) in enumerate(frames, 1):
             rows = [("ups.status", status)]
             if alarm is not None:
                 rows.append(("ups.alarm", alarm))
@@ -39,13 +39,14 @@ def check(binary):
 
         saved = subprocess.run([binary, "--snapshots", *files], capture_output=True,
                                text=True, timeout=6, check=True)
-        assert (saved.stdout, saved.stderr) == (EXPECTED, ""), (saved.stdout, saved.stderr)
+        assert (saved.stdout, saved.stderr) == (expected, ""), (saved.stdout, saved.stderr)
 
         assert run_live(binary, listings) == (0, saved.stdout, "")
         with_gaps = [*listings[:2], "ERR DATA-STALE\n", listings[2],
                      "ERR DRIVER-NOT-CONNECTED\n", *listings[3:]]
         assert run_live(binary, with_gaps) == (
-            1, saved.stdout, "Sample 3 of 7: DATA-STALE\nSample 5 of 7: DRIVER-NOT-CONNECTED\n")
+            1, saved.stdout, f"Sample 3 of {len(with_gaps)}: DATA-STALE\n"
+                             f"Sample 5 of {len(with_gaps)}: DRIVER-NOT-CONNECTED\n")
 
 
 def check_overload(binary):
@@ -116,10 +117,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="path to the native power_events executable")
     binary = parser.parse_args().binary.resolve(strict=True)
-    check(binary)
+    check_alarm_events(binary, FRAMES, EXPECTED)
+    check_alarm_events(binary, [
+        ("OL", None), ("OL ALARM", None), ("OL ALARM", ""), ("OL ALARM", ""),
+        ("OL ALARM", "Input: low"), ("OL ALARM", None), ("OL ALARM", "Input: low"),
+        ("OL ALARM", ""), ("OL", None),
+    ], "ALARM n/a\nALARM Input: low\nALARM \nNOTALARM\n")
     check_named_transfers(binary)
     check_overload(binary)
     print("Passed: one reported overload and one clear across repeated and stale samples.")
+    print("Passed: missing then empty alarm text stayed silent until a detail changed.")
     print("Passed: named ONBATT events used only their own sample's transfer reason.")
     print("Passed: live and saved readings produced the same three alarm events in five samples.")
     print("Passed: two unavailable samples were reported and later events used the same session.")
