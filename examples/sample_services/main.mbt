@@ -95,7 +95,7 @@ async fn monitor(
     }
     let mut round = 0
     while next_action() is Some(action) {
-      let retry = match action {
+      let retry = match action.strip_suffix("\r").unwrap_or(action[:]) {
         "poll" => false
         "retry" => true
         _ => fail("Expected poll or retry")
