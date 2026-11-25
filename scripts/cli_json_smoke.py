@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify machine-readable CLI output against loopback-only synthetic replies."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -174,4 +175,8 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=BINARY,
+                        help="path to the native examples/query executable")
+    BINARY = parser.parse_args().binary.resolve()
     main()

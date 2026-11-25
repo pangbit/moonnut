@@ -27,6 +27,8 @@ def main():
         ):
             run(sys.executable, "scripts/" + script, "--binary", binaries / "cmd" / tool / (tool + ".exe"),
                 "--evidence", work / (script + ".json"), *extra)
+        run(sys.executable, "scripts/cli_json_smoke.py",
+            "--binary", binaries / "examples/query/query.exe")
         for options in ([], ["--partial-list"]):
             run(sys.executable, "scripts/sample_services_integration.py", *options,
                 binaries / "examples/sample_services/sample_services.exe")

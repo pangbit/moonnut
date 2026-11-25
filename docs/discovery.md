@@ -35,6 +35,16 @@ Descriptions may be localized or `Description unavailable`; use command names as
 Each call uses the NUT CLI TRYSSL default, fresh connection, timeouts, row,
 line and byte limits as existing reads. Multiple calls are not an atomic snapshot.
 
+### Check the query example on loopback
+
+```sh
+moon build --frozen --target native examples/query
+python3 scripts/cli_json_smoke.py
+```
+
+For a separate build directory, pass its query executable to the smoke test with
+`--binary PATH`. The standard Linux read-only workflow runs the same test.
+
 ### Example
 
 Only query a server you are authorized to access. These flags only read metadata,
