@@ -5,6 +5,7 @@ import {
   "moonbitlang/async/os_error",
   "moonbitlang/async/tls",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/encoding/utf16",
   "moonbitlang/core/buffer",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",

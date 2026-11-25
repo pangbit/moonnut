@@ -1,4 +1,25 @@
 ///|
+/// Decode a saved upsc listing as UTF-8, or as UTF-16 in the byte order
+/// identified by its BOM. The initial mark is retained for the text parsers.
+pub fn decode_upsc_snapshot(data : BytesView) -> String raise NutError {
+  if data.has_prefix(b"\xff\xfe\x00\x00") ||
+    data.has_prefix(b"\x00\x00\xfe\xff") {
+    raise InvalidArgument("unsupported UTF-32 snapshot")
+  }
+  try {
+    if data.has_prefix(b"\xff\xfe") {
+      @utf16.decode(data, endianness=Little)
+    } else if data.has_prefix(b"\xfe\xff") {
+      @utf16.decode(data, endianness=Big)
+    } else {
+      @utf8.decode(data)
+    }
+  } catch {
+    _ => raise InvalidArgument("invalid snapshot text encoding")
+  }
+}
+
+///|
 fn snapshot_lines(text : String) -> Iter[StringView] {
   text
   .strip_prefix("\u{FEFF}")

@@ -1,4 +1,18 @@
 ///|
+test "UTF-16 snapshot byte order preserves non-BMP values" {
+  // The listing is "x: 😀" in either byte order.
+  for
+    data in [
+      b"\xff\xfex\x00:\x00 \x00\x3d\xd8\x00\xde", b"\xfe\xff\x00x\x00:\x00 \xd8\x3d\xde\x00",
+    ] {
+    let text = @moonnut.decode_upsc_snapshot(data)
+    assert_eq(@moonnut.parse_upsc_snapshot(text), [
+      { name: "x", value: "😀", },
+    ])
+  }
+}
+
+///|
 test "saved upsc rows have the same shape as a live variable listing" {
   let rows = @moonnut.parse_upsc_snapshot(
     "ups.status: OB LB ALARM\r\nups.alarm: Rack: input low  \r\nups.id: \nups.id:  second\n",

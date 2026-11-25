@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn decode_upsc_snapshot(BytesView) -> String raise NutError
+
 pub fn parse_line(String) -> Array[String] raise NutError
 
 pub fn parse_upsc_snapshot(String) -> Array[Variable] raise NutError

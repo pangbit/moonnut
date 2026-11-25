@@ -207,11 +207,12 @@ async fn main {
       @env.exit(2)
     }
     let text = try {
-      if args[2] == "-" {
-        @stdio.stdin.read_all().text()
+      let data = if args[2] == "-" {
+        @stdio.stdin.read_all()
       } else {
-        @fs.read_file(args[2]).text()
+        @fs.read_file(args[2])
       }
+      @moonnut.decode_upsc_snapshot(data.binary())
     } catch {
       _ => {
         @stdio.stderr.write("Could not read the upsc snapshot.\n")
