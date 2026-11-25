@@ -182,7 +182,7 @@ async fn variable_inventory(
   }
   let rows : Map[String, @json.Json] = Map([])
   for name in names {
-    let description = session.get_var_description_cpp(ups, name) catch {
+    let description = session.get_var_description_utf8(ups, name) catch {
       error => raise InventoryReadError("GET DESC", name, error)
     }
     let types = session.get_var_type(ups, name) catch {

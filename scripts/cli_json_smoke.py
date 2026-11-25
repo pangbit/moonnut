@@ -132,14 +132,14 @@ def check_inventory():
         ["--inventory", "rack"],
         {
             "battery.runtime": {"values": ["00120"], "description": "Battery runtime (seconds)", "types": ["NUMBER"]},
-            "ups.id": {"values": [r'Étage #2 "B" C:\UPS'], "description": "UPS system identifier", "types": ["RW", "STRING:64"]},
+            "ups.id": {"values": [r'Étage #2 "B" C:\UPS'], "description": r'机房 #2 "B" C:\UPS', "types": ["RW", "STRING:64"]},
             "vendor.label": {"values": ["spare", "", "001.50"], "description": "", "types": ["STRING:32"]},
             "vendor.note": {"values": [""], "description": "Description unavailable", "types": ["RW", "STRING:32"]},
         },
         followups=[
             (b"GET DESC rack battery.runtime\n", 'DESC rack battery.runtime "Battery runtime (seconds)"\n'),
             (b"GET TYPE rack battery.runtime\n", "TYPE rack battery.runtime NUMBER\n"),
-            (b"GET DESC rack ups.id\n", 'DESC rack ups.id "UPS system identifier"\n'),
+            (b"GET DESC rack ups.id\n", r'DESC rack ups.id "机房 \#2 \"B\" C:\\UPS"' + '\n'),
             (b"GET TYPE rack ups.id\n", "TYPE rack ups.id RW STRING:64\n"),
             (b"GET DESC rack vendor.label\n", 'DESC rack vendor.label ""\n'),
             (b"GET TYPE rack vendor.label\n", "TYPE rack vendor.label STRING:32\n"),

@@ -14,7 +14,9 @@ no writes, background polling, hardware control or automatic shutdown policy.
 prints one JSON object keyed by variable name. Each entry has the ordered
 `values` array, its `description` and the `types` flags. Inventory values use
 `get_all_var_values_utf8`, which decodes NUT escapes while preserving UTF-8
-text, empty strings and numeric spelling. On one connection the
+text, empty strings and numeric spelling. Descriptions use
+`get_var_description_utf8` to preserve localized text and literal characters
+such as `#` in quoted NUT replies. On one connection the
 example reads `LIST VAR`, then `GET DESC` and `GET TYPE` for each name. A failed list or metadata read exits with status 1 and leaves stdout empty.
 To inventory specific variables, put their names immediately after the UPS:
 

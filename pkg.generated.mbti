@@ -72,6 +72,7 @@ pub async fn Client::get_ups_names_cpp(Self) -> Array[String]
 pub async fn Client::get_var(Self, String, String) -> String
 pub async fn Client::get_var_description(Self, String, String) -> String
 pub async fn Client::get_var_description_cpp(Self, String, String) -> String
+pub async fn Client::get_var_description_utf8(Self, String, String) -> String
 pub async fn Client::get_var_names_cpp(Self, String) -> Array[String]
 pub async fn Client::get_var_type(Self, String, String) -> Array[String]
 pub async fn Client::get_var_utf8(Self, String, String) -> String
@@ -231,6 +232,7 @@ pub async fn Session::get_ups_names_cpp(Self) -> Array[String]
 pub async fn Session::get_var(Self, String, String) -> String
 pub async fn Session::get_var_description(Self, String, String) -> String
 pub async fn Session::get_var_description_cpp(Self, String, String) -> String
+pub async fn Session::get_var_description_utf8(Self, String, String) -> String
 pub async fn Session::get_var_names_cpp(Self, String) -> Array[String]
 pub async fn Session::get_var_type(Self, String, String) -> Array[String]
 pub async fn Session::get_var_utf8(Self, String, String) -> String

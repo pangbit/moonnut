@@ -257,6 +257,16 @@ pub async fn Session::get_var_description(
 }
 
 ///|
+/// Read the first UTF-8 variable description and decode NUT quoted-word escapes.
+pub async fn Session::get_var_description_utf8(
+  self : Session,
+  ups : String,
+  name : String,
+) -> String {
+  self.get_value(["DESC", ups, name], read_line=Session::utf8_fields)
+}
+
+///|
 /// Return all GET TYPE tokens in server order, without coercing variable values.
 /// Examples: ["RW", "STRING:32"], ["ENUM", "NUMBER"]. Unknown tokens are retained.
 /// An empty array is valid: NUT defines an omitted type as numeric.

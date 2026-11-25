@@ -540,6 +540,18 @@ pub async fn Client::get_var_description(
 }
 
 ///|
+/// Read a UTF-8 variable description on a fresh connection.
+pub async fn Client::get_var_description_utf8(
+  self : Client,
+  ups : String,
+  name : String,
+) -> String {
+  ignore(quote_argument(ups))
+  ignore(quote_argument(name))
+  self.with_session(session => session.get_var_description_utf8(ups, name))
+}
+
+///|
 pub async fn Client::get_var_type(
   self : Client,
   ups : String,
