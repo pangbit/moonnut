@@ -500,6 +500,18 @@ pub async fn Client::get_var_utf8(
 }
 
 ///|
+/// Read an optional variable without a separate discovery request.
+pub async fn Client::get_optional_var(
+  self : Client,
+  ups : String,
+  name : String,
+) -> String? {
+  ignore(quote_argument(ups))
+  ignore(quote_argument(name))
+  self.with_session(session => session.get_optional_var(ups, name))
+}
+
+///|
 /// Generic GET on a fresh connection; return the full parsed reply as in
 /// Session::get. Validate the query before connecting, then close on return.
 ///

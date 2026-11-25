@@ -234,6 +234,19 @@ pub async fn Session::get_var_utf8(
 }
 
 ///|
+/// Read one UTF-8 scalar; None means the UPS does not support this variable.
+pub async fn Session::get_optional_var(
+  self : Session,
+  ups : String,
+  name : String,
+) -> String? {
+  Some(self.get_var_utf8(ups, name)) catch {
+    Server("VAR-NOT-SUPPORTED") => None
+    error => raise error
+  }
+}
+
+///|
 /// Read every VAR value in server order, without numeric conversion or
 /// deduplication. A prefix-only response returns []; get_var still requires
 /// a first value. This reads one variable, not a batch of devices/variables.

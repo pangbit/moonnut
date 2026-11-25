@@ -147,6 +147,43 @@ async test "PyNUT scalar maps return an empty map for a completed empty list" {
 }
 
 ///|
+async test "optional sensor reads distinguish unsupported, empty and stale" {
+  session_fixture(
+    [
+      ("GET VAR demo battery.runtime", "ERR VAR-NOT-SUPPORTED"),
+      ("GET VAR demo ups.contact", "VAR demo ups.contact \"\""),
+      ("GET VAR demo battery.charge", "ERR DATA-STALE"),
+      ("GET VAR missing battery.charge", "ERR UNKNOWN-UPS"),
+      ("GET VAR demo battery.charge", "VAR demo battery.charge \"097\""),
+    ],
+    session => {
+      assert_eq(session.get_optional_var("demo", "battery.runtime"), None)
+      assert_eq(session.get_optional_var("demo", "ups.contact"), Some(""))
+      expect_session_error(
+        () => ignore(session.get_optional_var("demo", "battery.charge")),
+        "DATA-STALE",
+      )
+      expect_session_error(
+        () => ignore(session.get_optional_var("missing", "battery.charge")),
+        "UNKNOWN-UPS",
+      )
+      assert_eq(session.get_optional_var("demo", "battery.charge"), Some("097"))
+    },
+  )
+}
+
+///|
+async test "optional sensor reads preserve localized text on a fresh connection" {
+  fixture(
+    "VAR demo ups.id \"机房 \\#2\"\n",
+    client => {
+      assert_eq(client.get_optional_var("demo", "ups.id"), Some("机房 #2"))
+    },
+    expected="GET VAR demo ups.id\n",
+  )
+}
+
+///|
 async test "GET VAR validates echoed identifiers" {
   fixture(
     "VAR lab ups.status \"OL CHRG\"\n",

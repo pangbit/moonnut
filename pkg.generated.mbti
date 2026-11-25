@@ -61,6 +61,7 @@ pub async fn Client::get_multi_ups_var_values(Self, Array[String]) -> Map[String
 pub async fn Client::get_multi_ups_var_values_cpp(Self, Array[String]) -> Map[String, Map[String, Array[String]]]
 pub async fn Client::get_net_version(Self) -> String
 pub async fn Client::get_num_logins(Self, String) -> Int32
+pub async fn Client::get_optional_var(Self, String, String) -> String?
 pub async fn Client::get_protocol_version(Self) -> String
 pub async fn Client::get_rw_var_names_cpp(Self, String) -> Array[String]
 pub async fn Client::get_server_version(Self) -> String
@@ -220,6 +221,7 @@ pub async fn Session::get_multi_ups_var_values(Self, Array[String]) -> Map[Strin
 pub async fn Session::get_multi_ups_var_values_cpp(Self, Array[String]) -> Map[String, Map[String, Array[String]]]
 pub async fn Session::get_net_version(Self) -> String
 pub async fn Session::get_num_logins(Self, String) -> Int32
+pub async fn Session::get_optional_var(Self, String, String) -> String?
 pub async fn Session::get_protocol_version(Self) -> String
 pub async fn Session::get_rw_var_names_cpp(Self, String) -> Array[String]
 pub async fn Session::get_server_version(Self) -> String

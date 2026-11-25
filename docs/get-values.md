@@ -72,6 +72,13 @@ tracking 回复继续使用专用 API。Client 自动新建并立即关闭连接
 JSON 为本项目示例输出，不是官方 CLI 格式。默认传输仍会尝试不验证证书的 TLS、
 拒绝 STARTTLS 时允许明文；需验证时显式使用 `--tls` 或 `--ca`。
 
+For a sensor that only some UPS models support, use `get_optional_var(ups, name)`
+on a `Client` or an open `Session`. It sends one `GET VAR`. For example,
+`session.get_optional_var("demo", "battery.runtime")` returns `None` on
+`VAR-NOT-SUPPORTED` or `Some(value)` on success. An empty value remains
+`Some("")`, and errors such as `DATA-STALE` and `UNKNOWN-UPS` propagate.
+该方法仅在服务端明确报告变量不受支持时返回 `None`，保留空串、原始数字文本和 UTF-8。
+
 For a single localized value, use `client.get_var_utf8(ups, name)` or
 `session.get_var_utf8(ups, name)`. The query example accepts
 `--get-utf8 UPS VARIABLE --json`. The value retains UTF-8 text and decodes NUT
