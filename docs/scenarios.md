@@ -118,6 +118,29 @@ If the first service misses its read deadline, its sample contains the error
 
 两端可以使用同一 UPS 名称。通过标准输入显式重连，健康端继续使用原来的连接。
 
+## Review a saved two-service capture
+
+To see when each UPS was readable, run the offline reviewer on one JSONL
+capture from `sample_services`. It accepts the default grouped output and
+`--stream` output in arrival order. Use `-` to read from stdin.
+
+```sh
+python3 scripts/review_service_samples.py capture.jsonl
+```
+
+Each output line identifies the source by host, port and UPS name. Two services
+can report the same `ups.id`. The first complete list is `first_readable`,
+even after startup failures. A later error includes its original reason and
+the last readable round, when known. The next complete list after that outage
+is `recovered`. Further complete lists are `readable`. These labels describe
+observed reads of that source, including complete lists with zero variables.
+
+The `reported` object contains only the current list's UPS ID, manufacturer,
+model and status fields, as their original arrays of strings. An absent key,
+a listed empty string and a failed read stay distinct. Use `variable_count`
+to distinguish an empty list from one containing other variables. Read one
+capture at a time with at most one observation per source per round.
+
 ## 中文
 
 已编译三个 native 示例时，可按[离线检查](#check-the-supplied-snapshots-offline)传入各自的路径，复验变量清单、状态和逐帧去重。
