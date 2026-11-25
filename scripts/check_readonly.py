@@ -72,6 +72,17 @@ def main():
     if measured != ["ups.realpower=00300.50 W", "ups.power=00500 VA", "output.L1.power=35700 VA",
                     "outlet.1.realpower=0.00 W", "outlet.4.power=46.00 VA", "outlet.4.realpower=28.00 W"]:
         raise SystemExit(f"Incorrect measured power or units: {measured!r}")
+    for rows, wanted in (
+        ("input.source: 02\ninput.transfer.reason: line voltage notch or spike\n",
+         ["input.source=02", "input.transfer.reason=line voltage notch or spike"]),
+        ("input.source.preferred: 01\ninput.transfer.low: 91\n", []),
+        ("input.source: 01\ninput.source: 02\ninput.transfer.reason: \n", []),
+    ):
+        output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
+                                         input="ups.status: OL\n" + rows)
+        observed = [line for line in output.splitlines() if line.startswith("input.")]
+        if observed != wanted:
+            raise SystemExit(f"Incorrect reported input or transfer reason: {observed!r}")
     for flags, reports, charging in (
         ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
         ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),

@@ -38,8 +38,10 @@ fn print_snapshot_readings(
       if @moonnut.format_battery_runtime(row.value) is Some(duration) {
         println("battery_runtime=" + duration)
       }
-    } else if row.name == "battery.charger.status" && !row.value.is_empty() {
-      println("battery.charger.status=" + row.value)
+    } else if row.name
+      is ("battery.charger.status" | "input.source" | "input.transfer.reason") &&
+      !row.value.is_empty() {
+      println(row.name + "=" + row.value)
     } else if row.temperature_celsius() is Some(_) {
       println(row.name + "=" + row.value + " °C")
     } else if row.power_reading() is Some(reading) {

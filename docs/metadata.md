@@ -113,6 +113,13 @@ NUT names both `outlet` and `outlet.0` for the total across outlets. A snapshot
 that reports both retains both names.
 A snapshot containing only ratings or percentages yields no measured power line.
 
+If reported, `input.source` identifies the **current input** and
+`input.transfer.reason` gives the device's reason for its **last transfer to
+battery**. The latter can still be present after mains power returns.
+The example prints each unique, nonempty value under its NUT name, keeping
+source identifiers such as `02` and vendor reason text verbatim. A preferred
+source or voltage threshold alone supplies neither reading.
+
 A snapshot with `battery.charger.status` uses that reported state for `charging`.
 `charging` yields `true`, while `discharging`, `floating` and `resting` yield
 `false`. A single nonempty value is also printed under its original name.
