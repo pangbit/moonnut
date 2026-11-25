@@ -164,6 +164,12 @@ whole feed. Each reading appears independently when the listing contains
 one numeric value for its name. A nominal rating or threshold supplies no
 current measurement.
 
+The output frequency appears under the reporting feed, for example
+`output.frequency=49.0 Hz` or `output.inverter.frequency=059.90 Hz`.
+SDK callers can read the numeric Hz value with `row.output_frequency_hz()`.
+A device reporting only its input frequency or output rating supplies no
+measured output frequency.
+
 If reported, `input.source` identifies the **current input** and
 `input.transfer.reason` gives the device's reason for its **last transfer to
 battery**. The latter can still be present after mains power returns.

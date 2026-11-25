@@ -86,6 +86,17 @@ pub fn Variable::input_line_reading(self : Variable) -> InputLineReading? {
 }
 
 ///|
+/// Read the measured frequency in Hz for the output or a named output feed.
+pub fn Variable::output_frequency_hz(self : Variable) -> Double? {
+  guard self.name
+    is ("output.frequency"
+    | "output.inverter.frequency"
+    | "output.bypass.frequency"
+    | "output.servicebypass.frequency") else { return None }
+  self.finite_number()
+}
+
+///|
 /// A battery pack voltage in volts, reported as a measurement or a rating.
 #derive(Eq, @debug.Debug)
 pub(all) enum BatteryVoltageReading {

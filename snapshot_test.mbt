@@ -105,6 +105,23 @@ test "input line readings keep measured voltage and frequency distinct" {
 }
 
 ///|
+test "output frequency belongs to the reporting feed" {
+  for (name, value, expected) in [
+    ("output.frequency", "49.0", Some(49.0)),
+    ("output.inverter.frequency", "059.90", Some(59.9)),
+    ("output.bypass.frequency", "50.00", Some(50.0)),
+    ("output.servicebypass.frequency", "0.00", Some(0.0)),
+    ("output.L1.frequency", "50", None),
+    ("output.frequency.nominal", "60", None),
+    ("input.frequency", "50.1", None),
+    ("output.frequency", "unavailable", None),
+  ] {
+    let row : @moonnut.Variable = { name, value, }
+    assert_eq(row.output_frequency_hz(), expected)
+  }
+}
+
+///|
 test "battery pack voltage distinguishes measurements from ratings" {
   for
     (name, raw, expected) in [
