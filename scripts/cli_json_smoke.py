@@ -127,12 +127,13 @@ def check_inventory():
     run_case(
         b"LIST VAR rack\n",
         'BEGIN LIST VAR rack\nVAR rack vendor.note ""\nVAR rack battery.runtime "00120"\n'
-        'VAR rack vendor.label "spare"\nVAR rack ups.id "Étage B"\nEND LIST VAR rack\n',
+        'VAR rack vendor.label "spare" "" "001.50"\n'
+        r'VAR rack ups.id "Étage \#2 \"B\" C:\\UPS"' + '\nEND LIST VAR rack\n',
         ["--inventory", "rack"],
         {
             "battery.runtime": {"values": ["00120"], "description": "Battery runtime (seconds)", "types": ["NUMBER"]},
-            "ups.id": {"values": ["Étage B"], "description": "UPS system identifier", "types": ["RW", "STRING:64"]},
-            "vendor.label": {"values": ["spare"], "description": "", "types": ["STRING:32"]},
+            "ups.id": {"values": [r'Étage #2 "B" C:\UPS'], "description": "UPS system identifier", "types": ["RW", "STRING:64"]},
+            "vendor.label": {"values": ["spare", "", "001.50"], "description": "", "types": ["STRING:32"]},
             "vendor.note": {"values": [""], "description": "Description unavailable", "types": ["RW", "STRING:32"]},
         },
         followups=[

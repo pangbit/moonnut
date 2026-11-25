@@ -48,6 +48,7 @@ pub async fn Client::for_each_rw_variable(Self, String, async (String, VariableO
 pub async fn Client::get(Self, Array[String]) -> Array[String]
 pub async fn Client::get_all_var_values(Self, String) -> Map[String, Array[String]]
 pub async fn Client::get_all_var_values_cpp(Self, String) -> Map[String, Array[String]]
+pub async fn Client::get_all_var_values_utf8(Self, String) -> Map[String, Array[String]]
 pub async fn Client::get_command_description(Self, String, String) -> String
 pub async fn Client::get_command_description_cpp(Self, String, String) -> String
 pub async fn Client::get_command_names_cpp(Self, String) -> Array[String]
@@ -201,6 +202,7 @@ pub async fn Session::fsd(Self, String) -> Unit
 pub async fn Session::get(Self, Array[String]) -> Array[String]
 pub async fn Session::get_all_var_values(Self, String) -> Map[String, Array[String]]
 pub async fn Session::get_all_var_values_cpp(Self, String) -> Map[String, Array[String]]
+pub async fn Session::get_all_var_values_utf8(Self, String) -> Map[String, Array[String]]
 pub async fn Session::get_command_description(Self, String, String) -> String
 pub async fn Session::get_command_description_cpp(Self, String, String) -> String
 pub async fn Session::get_command_names_cpp(Self, String) -> Array[String]

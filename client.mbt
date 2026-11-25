@@ -226,6 +226,16 @@ pub async fn Client::list_vars_utf8(
 }
 
 ///|
+/// Read a UTF-8 variable-to-values map with NUT escaping on one connection.
+pub async fn Client::get_all_var_values_utf8(
+  self : Client,
+  ups : String,
+) -> Map[String, Array[String]] {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.get_all_var_values_utf8(ups))
+}
+
+///|
 /// Read all variables and their value arrays on one fresh connection.
 /// See Session::get_all_var_values for map and complete-list semantics.
 /// Validate the UPS argument before connecting; normal completion closes locally.

@@ -109,6 +109,29 @@ pub async fn Session::get_all_var_values(
 }
 
 ///|
+/// Read a complete LIST VAR map with NUT escaping and UTF-8 text. A repeated
+/// variable replaces its previous array; an empty string is a value.
+pub async fn Session::get_all_var_values_utf8(
+  self : Session,
+  ups : String,
+) -> Map[String, Array[String]] {
+  let query = ["VAR", ups]
+  let rows = self.query(
+    list_command(query),
+    query,
+    true,
+    read_line=Session::utf8_fields,
+    row_values=1,
+    allow_extra_values=true,
+  )
+  let values : Map[String, Array[String]] = Map([])
+  for row in rows {
+    values[row[2]] = row[3:].to_owned()
+  }
+  values
+}
+
+///|
 async fn ListReader::collect_var_values(
   self : ListReader,
 ) -> Map[String, Array[String]] {

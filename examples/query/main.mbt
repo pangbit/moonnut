@@ -146,7 +146,7 @@ async fn variable_inventory(
   session : @moonnut.Session,
   ups : String,
 ) -> @json.Json {
-  let values = session.get_all_var_values_cpp(ups)
+  let values = session.get_all_var_values_utf8(ups)
   let names = values.keys().collect()
   names.sort_by(String::lexical_compare)
   let rows : Map[String, @json.Json] = Map([])

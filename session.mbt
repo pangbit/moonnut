@@ -137,6 +137,7 @@ async fn Session::query(
   list : Bool,
   read_line~ : async (Session) -> Array[String] = Session::line,
   row_values~ : Int32 = 2,
+  allow_extra_values~ : Bool = false,
   raw~ : Bool = false,
   check_errors~ : Bool = true,
   close_after~ : Bool = false,
@@ -151,6 +152,7 @@ async fn Session::query(
       list,
       read_line~,
       row_values~,
+      allow_extra_values~,
       raw~,
       check_errors~,
       close_after~,
@@ -168,6 +170,7 @@ async fn Session::query_unlocked(
   list : Bool,
   read_line~ : async (Session) -> Array[String] = Session::line,
   row_values~ : Int32 = 2,
+  allow_extra_values~ : Bool = false,
   raw~ : Bool = false,
   check_errors~ : Bool = true,
   close_after~ : Bool = false,
@@ -214,7 +217,8 @@ async fn Session::query_unlocked(
         if rows.length() >= self.max_rows {
           raise LimitExceeded("rows")
         }
-        if row.length() != header.length() + row_values {
+        let fields = row.length() - header.length()
+        if fields < row_values || (!allow_extra_values && fields > row_values) {
           raise Protocol("invalid list row shape")
         }
         for i in 0..<header.length() {

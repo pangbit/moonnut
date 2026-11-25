@@ -12,7 +12,9 @@ no writes, background polling, hardware control or automatic shutdown policy.
 
 `moon run --frozen --target native examples/query -- HOST PORT --tls --inventory UPS`
 prints one JSON object keyed by variable name. Each entry has the ordered
-`values` array, its `description` and the `types` flags. On one connection the
+`values` array, its `description` and the `types` flags. Inventory values use
+`get_all_var_values_utf8`, which decodes NUT escapes while preserving UTF-8
+text, empty strings and numeric spelling. On one connection the
 example reads `LIST VAR`, then `GET DESC` and `GET TYPE` for each name. A failed
 metadata read exits with status 1, names the variable and stage on stderr and
 leaves stdout empty. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。
