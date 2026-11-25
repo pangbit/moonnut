@@ -85,6 +85,7 @@ def main():
                 parser.error(f"example executable not found: {binary}")
         check_saved_examples(*(binary.resolve() for binary in args.saved_examples))
         return
+    run(sys.executable, "scripts/test_review_service_samples.py")
     target = args.target_dir.resolve()
     native = ["--target", "native", "--target-dir", target]
     run("moon", "check", *native)

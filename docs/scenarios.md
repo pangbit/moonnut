@@ -125,8 +125,13 @@ capture from `sample_services`. It accepts the default grouped output and
 `--stream` output in arrival order. Use `-` to read from stdin.
 
 ```sh
-python3 scripts/review_service_samples.py capture.jsonl
+python3 scripts/review_service_samples.py samples/service-recovery.jsonl
 ```
+
+The supplied capture has five rounds. The UPS on port 41001 first responds in
+round 2, reports `DATA-STALE` in round 3, and returns a complete empty list in
+round 4. The UPS on port 41002 returns `OL` in every round. Substitute your
+own capture for the sample file to review it the same way.
 
 Each output line identifies the source by host, port and UPS name. Two services
 can report the same `ups.id`. The first complete list is `first_readable`,
