@@ -112,6 +112,13 @@ example `ambient.2.humidity=041.50 %RH`. If the device lists both
 are preserved. A repeated or unreadable row for one probe leaves the others
 available. Limits and historical extrema supply no current reading.
 
+The listing can also carry a name and reported presence for each probe, for
+example `ambient.2.name=Inlet A` and `ambient.3.present=no`. The example
+prints each unique, nonempty field as reported, even when the probe has no
+measurement. SDK code can use `row.is_ambient_field("present")` to select
+these rows and retain `row.name` and `row.value`, including an explicit
+`unknown`. A humidity reading of zero is an independent measurement.
+
 Measured power keeps its reported source, raw value and unit. For example, a
 single outlet can report `outlet.4.realpower=28.00 W` and `outlet.4.power=46.00 VA`.
 UPS totals, outlet totals and phase readings appear separately in listing order.
@@ -323,7 +330,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
-快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。
+快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
 负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。

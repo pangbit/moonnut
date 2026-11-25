@@ -114,6 +114,25 @@ test "power readings distinguish current watts and volt-amperes by source" {
 }
 
 ///|
+test "ambient field matching keeps metadata and nested thresholds scoped to the probe" {
+  for (name, field, expected) in [
+    ("ambient.present", "present", true),
+    ("ambient.0.name", "name", true),
+    ("ambient.12.present", "present", true),
+    ("ambient.2.humidity.high", "humidity.high", true),
+    ("ambient.humidity.high", "humidity.high", true),
+    ("ambient.2.humidity.high", "humidity", false),
+    ("ambient.room.present", "present", false),
+    ("ambient.2.present", "2.present", false),
+    ("ups.name", "name", false),
+    ("ambient.", "", false),
+  ] {
+    let row : @moonnut.Variable = { name, value: "", }
+    assert_eq(row.is_ambient_field(field), expected)
+  }
+}
+
+///|
 test "relative humidity identifies each reported probe and excludes limits" {
   for
     (name, raw, expected) in [

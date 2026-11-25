@@ -382,6 +382,7 @@ pub(all) struct Variable {
 pub fn Variable::battery_charge_reading(Self) -> BatteryChargeReading?
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::input_line_reading(Self) -> InputLineReading?
+pub fn Variable::is_ambient_field(Self, StringView) -> Bool
 pub fn Variable::load_percent(Self) -> Double?
 pub fn Variable::not_equal(Self, Self) -> Bool
 pub fn Variable::power_reading(Self) -> PowerReading?

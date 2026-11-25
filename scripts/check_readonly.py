@@ -82,7 +82,9 @@ def main():
                b"ambient.4.temperature: unknown\nambient.2.temperature.high: 40\n"
                b"ambient.humidity: 038.8\nambient.0.humidity: 038.8\nambient.2.humidity: 041.50\n"
                b"ambient.3.humidity: 3\nambient.3.humidity: 4\nambient.4.humidity: 0.00\n"
-               b"ambient.5.humidity: unavailable\nambient.4.humidity.maximum: 60\n")
+               b"ambient.5.humidity: unavailable\nambient.4.humidity.maximum: 60\n"
+               b"ambient.2.name: Inlet A\nambient.2.present: yes\nambient.3.present: no\n"
+               b"ambient.4.name: A\nambient.4.name: B\nambient.present: unknown\n")
     output = subprocess.check_output(
         [status, "--snapshot", "-"], input=b"ups.status: OL\n" + sensors, timeout=5).decode()
     displayed = [line for line in output.splitlines() if line.endswith(" °C")]
@@ -93,6 +95,11 @@ def main():
     if humidity != ["ambient.humidity=038.8 %RH", "ambient.0.humidity=038.8 %RH",
                     "ambient.2.humidity=041.50 %RH", "ambient.4.humidity=0.00 %RH"]:
         raise SystemExit(f"Incorrect relative humidity sources, precision or order: {humidity!r}")
+    details = [line for line in output.splitlines()
+               if line.partition("=")[0].endswith((".name", ".present"))]
+    if details != ["ambient.2.name=Inlet A", "ambient.2.present=yes",
+                   "ambient.3.present=no", "ambient.present=unknown"]:
+        raise SystemExit(f"Incorrect ambient probe details: {details!r}")
     power = (b"ups.realpower: 00300.50\nups.power: 00500\noutput.L1.power: 35700\n"
              b"outlet.1.realpower: 0.00\noutlet.4.power: 46.00\noutlet.4.realpower: 28.00\n"
              b"outlet.3.power: 1\noutlet.3.power: 2\noutlet.2.power: unknown\n"

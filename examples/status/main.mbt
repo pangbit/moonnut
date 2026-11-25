@@ -38,12 +38,16 @@ fn print_snapshot_readings(
       if @moonnut.format_battery_runtime(row.value) is Some(duration) {
         println("battery_runtime=" + duration)
       }
-    } else if row.name
-      is ("battery.charger.status"
-      | "input.source"
-      | "input.transfer.reason"
-      | "ups.test.result"
-      | "ups.test.date") &&
+    } else if (
+        row.name
+        is ("battery.charger.status"
+        | "input.source"
+        | "input.transfer.reason"
+        | "ups.test.result"
+        | "ups.test.date") ||
+        row.is_ambient_field("name") ||
+        row.is_ambient_field("present")
+      ) &&
       !row.value.is_empty() {
       println(row.name + "=" + row.value)
     } else if row.battery_charge_reading() is Some(charge) {

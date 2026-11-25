@@ -156,12 +156,15 @@ pub fn Variable::power_reading(self : Variable) -> PowerReading? {
 }
 
 ///|
-fn Variable::is_ambient_field(self : Variable, field : StringView) -> Bool {
-  guard self.name.strip_prefix("ambient.") is Some(tail) else { return false }
+/// Match a NUT ambient field with or without a numeric probe index.
+pub fn Variable::is_ambient_field(self : Variable, field : StringView) -> Bool {
+  guard !field.is_empty() && self.name.strip_prefix("ambient.") is Some(tail) else {
+    return false
+  }
   match tail.split_once(".") {
-    Some((index, name)) =>
-      name == field && !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit())
-    None => tail == field
+    Some((index, name)) if !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit()) =>
+      name == field
+    _ => tail == field
   }
 }
 
