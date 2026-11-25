@@ -39,7 +39,7 @@ fn Variable::finite_number(self : Variable) -> Double? {
 }
 
 ///|
-/// Aggregate input voltage or line frequency measured by the UPS.
+/// Measured voltage or frequency for an input line.
 #derive(Eq, @debug.Debug)
 pub(all) enum InputLineReading {
   Volts(Double)
@@ -53,11 +53,23 @@ pub extend InputLineReading with Eq::{equal, not_equal}
 pub extend InputLineReading with @debug.Debug::{to_repr}
 
 ///|
-/// Read the current input.voltage or input.frequency from a live or saved row.
+/// Read mains or bypass measurements, including line-to-line and line-to-neutral voltage.
+/// The original row name identifies the source and phase pair.
 pub fn Variable::input_line_reading(self : Variable) -> InputLineReading? {
-  match self.name {
-    "input.voltage" => self.finite_number().map(value => Volts(value))
-    "input.frequency" => self.finite_number().map(value => Hertz(value))
+  guard self.name.strip_prefix("input.") is Some(input) else { return None }
+  let measurement = match input.split_once(".") {
+    Some(("bypass" | "servicebypass", rest)) => rest
+    _ => input
+  }
+  match measurement {
+    "frequency" => self.finite_number().map(value => Hertz(value))
+    "voltage"
+    | "L1-L2.voltage"
+    | "L2-L3.voltage"
+    | "L3-L1.voltage"
+    | "L1-N.voltage"
+    | "L2-N.voltage"
+    | "L3-N.voltage" => self.finite_number().map(value => Volts(value))
     _ => None
   }
 }

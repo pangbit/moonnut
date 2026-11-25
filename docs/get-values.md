@@ -104,7 +104,11 @@ and the `LB` token in `ups.status` for the device's low-battery indication.
 For the two aggregate AC input measurements in the default NUT log, call
 `row.input_line_reading()`. `input.voltage` yields `Volts(value)` and
 `input.frequency` yields `Hertz(value)`. Ratings, thresholds and unavailable
-values yield `None`. `row.value` retains the device’s decimal spelling.
+values yield `None`. The same method accepts mains, bypass and service-bypass
+readings, including the six NUT line-to-line and line-to-neutral voltage pairs.
+For example, `input.bypass.L1-L2.voltage` identifies a different feed from
+`input.L1-L2.voltage`. Keep `row.name` with the value and unit when recording
+either. `row.value` retains the device’s decimal spelling.
 
 For a power meter, call `row.power_reading()` on the same live or saved variable
 rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent

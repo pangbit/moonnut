@@ -115,7 +115,9 @@ A snapshot containing only ratings or percentages yields no measured power line.
 
 A snapshot with `input.voltage: 0230.50` and `input.frequency: 050.00`
 displays `input.voltage=0230.50 V` and `input.frequency=050.00 Hz`.
-Each aggregate input reading appears independently when the listing contains
+Line-to-line and line-to-neutral voltages retain the phase pair and feed, for
+example `input.bypass.L1-L2.voltage=398.3 V`. Input frequency applies to the
+whole feed. Each reading appears independently when the listing contains
 one numeric value for its name. A nominal rating or threshold supplies no
 current measurement.
 

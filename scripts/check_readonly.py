@@ -109,6 +109,9 @@ def main():
          ["input.frequency=050.00 Hz", "input.voltage=0230.50 V"]),
         ("input.voltage: 230\ninput.voltage: 231\ninput.frequency: 60.00\n", ["input.frequency=60.00 Hz"]),
         ("input.voltage: 0.00\ninput.frequency: unavailable\n", ["input.voltage=0.00 V"]),
+        ("input.L3-L1.voltage: 405.4\ninput.bypass.L1-L2.voltage: 398.3\n"
+         "input.bypass.frequency: 050.00\ninput.bypass.L1-N.voltage.nominal: 230\n",
+         ["input.L3-L1.voltage=405.4 V", "input.bypass.L1-L2.voltage=398.3 V", "input.bypass.frequency=050.00 Hz"]),
         ("input.voltage.nominal: 240\ninput.frequency.low: 47\n", []),
         ("input.source.preferred: 01\ninput.transfer.low: 91\n", []),
         ("input.source: 01\ninput.source: 02\ninput.transfer.reason: \n", []),
