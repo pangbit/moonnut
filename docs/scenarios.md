@@ -83,6 +83,9 @@ python3 scripts/sample_services_integration.py --offline-at-start _build/native/
 When the server reports `DATA-STALE`, `DRIVER-NOT-CONNECTED` or `UNKNOWN-UPS`,
 the record identifies the affected service and error. The next `poll` uses the
 same connection. Check this with the fixture's `--driver-unavailable` option.
+In a successful record, an unlisted variable has no key and a listed empty
+string appears as `[""]`. A completed list with no rows produces `"values": {}`.
+A device error carries `error` and omits `values`.
 
 With `--stream`, each sample reaches stdout as soon as its endpoint replies.
 Run the fixture with `--pending-read` to hold the first service's reply until

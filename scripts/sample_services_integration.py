@@ -85,14 +85,19 @@ def disconnect(stream):
 
 
 def driver_sample(stream, number):
-    if number == 5:
-        return reply(stream, "OB", "64")
     if number == 1:
         return reply(stream, "OL", "95")
-    code = ("DATA-STALE", "DRIVER-NOT-CONNECTED", "UNKNOWN-UPS")[number - 2]
     read_request(stream)
-    stream[0].sendall(f"ERR {code}\n".encode())
-    return {"error": code}
+    if number <= 4:
+        code = ("DATA-STALE", "DRIVER-NOT-CONNECTED", "UNKNOWN-UPS")[number - 2]
+        stream[0].sendall(f"ERR {code}\n".encode())
+        return {"error": code}
+    if number == 5:
+        stream[0].sendall(b'BEGIN LIST VAR rack\nVAR rack ups.status "OB"\n'
+                          b'VAR rack ups.contact ""\nEND LIST VAR rack\n')
+        return {"values": {"ups.status": ["OB"], "ups.contact": [""]}}
+    stream[0].sendall(b"BEGIN LIST VAR rack\nEND LIST VAR rack\n")
+    return {"values": {}}
 
 
 def check(executable, offline_at_start=False, driver_unavailable=False, partial_list=False):
@@ -112,7 +117,7 @@ def check(executable, offline_at_start=False, driver_unavailable=False, partial_
             left = None if offline_at_start else accept(stack, a)
             right = accept(stack, b)
             if driver_unavailable:
-                actions = ("poll",) * 5
+                actions = ("poll",) * 6
             elif offline_at_start:
                 actions = ("poll", "retry", "poll", "retry", "poll")
             else:
@@ -184,7 +189,7 @@ if __name__ == "__main__":
     else:
         check(executable, args.offline_at_start, args.driver_unavailable, args.partial_list)
         if args.driver_unavailable:
-            print("Passed 5 rounds: 3 device errors, recovery, 1 connection per service.")
+            print("Passed 6 rounds: 3 device errors, recovery with an empty value, a complete empty list, 1 connection per service.")
         elif args.offline_at_start:
             print("Passed 5 rounds: 10 source-qualified records, 1 connection each to A and B.")
         else:
