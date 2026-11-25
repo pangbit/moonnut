@@ -98,6 +98,9 @@ moon run examples/status --target native -- --snapshot - < "samples/ups.txt"
 Use `-` to read one complete listing from standard input through EOF, or `./-`
 for a file named `-`. The example reads the single `ups.status: ` row, preserves its value and
 unknown flags, and reports an error if the row is missing or repeated.
+In a complete listing, one valid `battery.runtime` row also produces a
+`battery_runtime=HH:MM:SS` line. For example, `90061` seconds displays as
+`25:01:01`. Missing, repeated and unreadable estimates leave that line out.
 
 MoonBit monitoring rules can pass the saved text to
 `@moonnut.status_from_upsc_snapshot(text)`, the same pure function used by the

@@ -39,6 +39,19 @@ def main():
         [status, "--snapshot", "-"], input=b"ups.id: demo\nups.status: OL CHRG\n", timeout=5)
     if from_pipe != expected:
         raise SystemExit("Piped upsc listing produced different status flags")
+    for rows, duration in (
+        (b"battery.runtime: 90061\n", b"25:01:01"),
+        (b"battery.runtime: 0\n", b"00:00:00"),
+        (b"battery.runtime: unknown\n", None),
+        (b"battery.runtime: 60\nbattery.runtime: 61\n", None),
+    ):
+        output = subprocess.check_output(
+            [status, "--snapshot", "-"], input=b"ups.status: OL CHRG\n" + rows, timeout=5)
+        lines = output.splitlines(keepends=True)
+        runtime = [line for line in lines if line.startswith(b"battery_runtime=")]
+        wanted = [] if duration is None else [b"battery_runtime=" + duration + b"\n"]
+        if runtime != wanted or b"".join(line for line in lines if line not in runtime) != expected:
+            raise SystemExit(f"Incorrect battery runtime or status flags for {rows!r}")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (

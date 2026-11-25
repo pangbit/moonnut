@@ -10,9 +10,18 @@ fn status_flags(value : String) -> Array[String] {
 }
 
 ///|
+fn snapshot_runtime(text : String) -> String? {
+  let rows = @moonnut.parse_upsc_snapshot(text) catch { _ => return None }
+  match rows.filter(row => row.name == "battery.runtime") {
+    [row] => @moonnut.format_battery_runtime(row.value)
+    _ => None
+  }
+}
+
+///|
 async fn main {
   let args = @env.args()
-  let raw = if args.length() > 1 && args[1] == "--snapshot" {
+  let (raw, runtime) = if args.length() > 1 && args[1] == "--snapshot" {
     guard args.length() == 3 else {
       @stdio.stderr.write("Usage: status --snapshot FILE|-\n")
       @env.exit(1)
@@ -36,11 +45,11 @@ async fn main {
       )
       @env.exit(1)
     }
-    value
+    (value, snapshot_runtime(text))
   } else if args.length() > 1 {
-    args[1]
+    (args[1], None)
   } else {
-    "OL CHRG"
+    ("OL CHRG", None)
   }
   let flags = status_flags(raw)
   println("raw=" + raw)
@@ -49,6 +58,9 @@ async fn main {
   println("on_battery=" + flags.contains("OB").to_string())
   println("low_battery=" + flags.contains("LB").to_string())
   println("charging=" + flags.contains("CHRG").to_string())
+  if runtime is Some(duration) {
+    println("battery_runtime=" + duration)
+  }
   println(
     "Illustration only: empty, unknown or stale status is not proof of healthy power.",
   )
