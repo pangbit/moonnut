@@ -88,8 +88,9 @@ string appears as `[""]`. A completed list with no rows produces `"values": {}`.
 A device error carries `error` and omits `values`.
 
 With `--stream`, each sample reaches stdout as soon as its endpoint replies.
-Run the fixture with `--pending-read` to hold the first service's reply until
-the second service's output arrives.
+The `--pending-read` fixture delays the first service while the second reports.
+If the first service misses its read deadline, its sample contains the error
+`read_timeout`. The healthy service keeps its session and its complete values.
 
 两端可以使用同一 UPS 名称。通过标准输入显式重连，健康端继续使用原来的连接。
 

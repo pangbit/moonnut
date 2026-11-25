@@ -58,16 +58,23 @@ def check_pending_read(executable):
             process.stdin.write(b"poll\n")
             read_request(left)
 
-            def expect(port, values):
-                assert select.select([process.stdout], [], [], 4)[0], "no sample"
+            def expect(number, port, values, *, timeout=4):
+                assert select.select([process.stdout], [], [], timeout)[0], "no sample"
                 row = json.loads(process.stdout.readline())
-                assert row == {"round": 1, "sample": {
+                assert row == {"round": number, "sample": {
                     "host": "127.0.0.1", "port": port, "ups": "rack", **values,
                 }}, row
 
-            expect(ports[1], reply(right, "OB", "84"))
+            expect(1, ports[1], reply(right, "OB", "84"))
             # Receipt of B's complete stdout record releases A's pending reply.
-            expect(ports[0], send_values(left, "OL", "95"))
+            expect(1, ports[0], send_values(left, "OL", "95"))
+
+            process.stdin.write(b"poll\n")
+            read_request(left)
+            expect(2, ports[1], reply(right, "OB", "83"))
+            # A stays connected but has no reply before the five-second read deadline.
+            expect(2, ports[0], {"error": "read_timeout"}, timeout=10)
+            assert left[1].readline() == b"LOGOUT\n", "expected timeout cleanup"
             out, err = process.communicate(timeout=4)
             assert (process.returncode, out, err) == (0, b"", b""), (out, err)
             assert left[1].read(1) == right[1].read(1) == b"", "extra request"
@@ -185,7 +192,7 @@ if __name__ == "__main__":
     executable = args.sampler.resolve(strict=True)
     if args.pending_read:
         check_pending_read(executable)
-        print("Passed: B reached stdout before A's first reply; one read per service.")
+        print("Passed 2 streaming rounds: B reported before A replied and before A timed out.")
     else:
         check(executable, args.offline_at_start, args.driver_unavailable, args.partial_list)
         if args.driver_unavailable:

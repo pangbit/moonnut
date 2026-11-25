@@ -50,6 +50,8 @@ async fn Service::sample(self : Service, ups : String, retry~ : Bool) -> Json {
     @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
       code == "DRIVER-NOT-CONNECTED" ||
       code == "UNKNOWN-UPS" => fields["error"] = @json.to_json(code)
+    @async.TimeoutError if session.is_closed() =>
+      fields["error"] = @json.to_json("read_timeout")
     @moonnut.NutError::UnexpectedEof =>
       fields["error"] = @json.to_json("transport_closed")
     @os_error.OSError(_) if session.is_closed() =>
