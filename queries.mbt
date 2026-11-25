@@ -16,7 +16,26 @@ pub(all) struct Variable {
 ///|
 /// Discover devices without registering a consumer or issuing control requests.
 pub async fn Session::list_ups(self : Session) -> Array[Ups] {
-  let rows = self.query("LIST UPS", ["UPS"], true)
+  self.read_ups(Session::line)
+}
+
+///|
+/// Read names and UTF-8 descriptions from one complete LIST UPS response.
+/// Rows stay in discovery order, including entries with an empty description.
+pub async fn Session::list_ups_utf8(self : Session) -> Array[Ups] {
+  self.read_ups(session => {
+    let fields = parse_line(session.raw_line())
+    check_server(fields)
+    fields
+  })
+}
+
+///|
+async fn Session::read_ups(
+  self : Session,
+  read_list_line : async (Session) -> Array[String],
+) -> Array[Ups] {
+  let rows = self.query("LIST UPS", ["UPS"], true, read_list_line~)
   rows.map(row => { name: row[1], description: row[2], })
 }
 

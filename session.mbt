@@ -135,6 +135,7 @@ async fn Session::query(
   command : String,
   header : Array[String],
   list : Bool,
+  read_list_line~ : async (Session) -> Array[String] = Session::line,
   row_values~ : Int32 = 2,
   raw~ : Bool = false,
   check_errors~ : Bool = true,
@@ -148,6 +149,7 @@ async fn Session::query(
       command,
       header,
       list,
+      read_list_line~,
       row_values~,
       raw~,
       check_errors~,
@@ -164,6 +166,7 @@ async fn Session::query_unlocked(
   command : String,
   header : Array[String],
   list : Bool,
+  read_list_line~ : async (Session) -> Array[String] = Session::line,
   row_values~ : Int32 = 2,
   raw~ : Bool = false,
   check_errors~ : Bool = true,
@@ -198,12 +201,12 @@ async fn Session::query_unlocked(
     } else if !list {
       [self.line()]
     } else {
-      expect_echo(self.line(), ["BEGIN", "LIST"] + header)
+      expect_echo(read_list_line(self), ["BEGIN", "LIST"] + header)
       in_list = true
       let end = ["END", "LIST"] + header
       let rows : Array[Array[String]] = []
       while true {
-        let row = self.line()
+        let row = read_list_line(self)
         if row.length() == end.length() && row[0] == "END" && row[1] == "LIST" {
           expect_echo(row, end)
           break

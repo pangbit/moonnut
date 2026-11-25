@@ -198,6 +198,12 @@ pub async fn Client::list_ups(self : Client) -> Array[Ups] {
 }
 
 ///|
+/// Discover UPS names and UTF-8 descriptions on one fresh connection.
+pub async fn Client::list_ups_utf8(self : Client) -> Array[Ups] {
+  self.with_session(session => session.list_ups_utf8())
+}
+
+///|
 pub async fn Client::list_vars(self : Client, ups : String) -> Array[Variable] {
   ignore(quote_argument(ups))
   self.with_session(session => session.list_vars(ups))

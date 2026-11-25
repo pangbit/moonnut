@@ -54,6 +54,38 @@ async test "fragmented lists and CRLF" {
 }
 
 ///|
+async test "UTF-8 discovery reads ordered names and descriptions in one list" {
+  let listing =
+    #|BEGIN LIST UPS
+    #|UPS rack-b "机房北侧"
+    #|UPS rack-a ""
+    #|UPS spare "备用 \#1 \"A\" \\机架"
+    #|END LIST UPS
+  session_fixture(
+    [
+      ("LIST UPS", listing),
+      ("GET VAR rack-b ups.status", "VAR rack-b ups.status OL"),
+    ],
+    session => {
+      let devices = session.list_ups_utf8()
+      assert_eq(devices, [
+        { name: "rack-b", description: "机房北侧", },
+        { name: "rack-a", description: "", },
+        { name: "spare", description: "备用 #1 \"A\" \\机架", },
+      ])
+      assert_eq(session.get_var(devices[0].name, "ups.status"), "OL")
+    },
+  )
+}
+
+///|
+async test "UTF-8 discovery returns an empty array for zero devices" {
+  fixture("BEGIN LIST UPS\nEND LIST UPS\n", client => {
+    assert_eq(client.list_ups_utf8(), [])
+  })
+}
+
+///|
 async test "GET VAR validates echoed identifiers" {
   fixture(
     "VAR lab ups.status \"OL CHRG\"\n",

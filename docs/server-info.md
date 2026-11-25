@@ -14,6 +14,11 @@ all remaining client gaps. No LOGIN, SET, instant command or FSD is sent.
 | `get_protocol_version()` | `PROTVER` | Explicit alias request; NUT 2.8.4 returns the same version |
 | `get_help()` | `HELP` | Raw text; HELP omits some supported NUT commands |
 
+Call `session.list_ups_utf8()` or `client.list_ups_utf8()` to read UPS names
+and UTF-8 descriptions in discovery order from a single `LIST UPS` response.
+Empty descriptions are preserved. The existing `list_ups()` uses the NUT C
+client's byte filtering. 用 `list_ups_utf8()` 可一次读取并保留中文描述。
+
 The C++-compatible `get_device_clients_cpp(ups)` returns the sorted, unique
 addresses registered with one UPS. `list_device_clients_cpp()` discovers UPS
 names with `LIST UPS`, reads each distinct name in UTF-8 byte order with
