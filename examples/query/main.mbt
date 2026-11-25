@@ -827,7 +827,9 @@ async fn main {
     }
     // Do not echo credentials, arguments or untrusted responses in a CLI error.
     _ => {
-      println("Query failed. Check TLS trust, access and server availability.")
+      @stdio.stderr.write(
+        "Query failed. Check TLS trust, access and server availability.\n",
+      )
       @env.exit(1)
     }
   }

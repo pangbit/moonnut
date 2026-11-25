@@ -114,11 +114,11 @@ fn verify(case : Case, observed : Observation, reference : Bool) -> Unit raise {
       assert_eq(observed.stdout, "")
       assert_eq(observed.stderr, "Error: " + message + "\n")
     } else {
+      assert_eq(observed.stdout, "")
       assert_eq(
-        observed.stdout,
+        observed.stderr,
         "Query failed. Check TLS trust, access and server availability.\n",
       )
-      assert_eq(observed.stderr, "")
     }
   } else {
     assert_eq(observed.exit, 0)

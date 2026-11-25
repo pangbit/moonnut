@@ -45,7 +45,8 @@ def run_case(command, response, args, expected=None, *, success=True, followups=
     if success:
         assert json.loads(result.stdout) == expected, repr(result.stdout)
     else:
-        assert "ACCESS-DENIED" not in result.stdout
+        assert result.stdout == "", repr(result.stdout)
+        assert result.stderr, "missing diagnostic"
     return result
 
 

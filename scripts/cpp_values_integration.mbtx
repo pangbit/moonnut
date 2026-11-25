@@ -106,11 +106,11 @@ fn verify(
       assert_eq(observation.stderr, "Error: " + message + "\n")
     } else {
       // An extra example, not an official C++ error-text CLI.
+      assert_eq(observation.stdout, "")
       assert_eq(
-        observation.stdout,
+        observation.stderr,
         "Query failed. Check TLS trust, access and server availability.\n",
       )
-      assert_eq(observation.stderr, "")
     }
   } else {
     assert_eq(observation.exit, 0)

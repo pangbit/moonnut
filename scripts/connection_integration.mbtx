@@ -48,11 +48,11 @@ async fn main {
     extra_env={ "PATH": "/usr/bin:/bin", "LC_ALL": "C" },
   )
   assert_true(refused.0 != 0)
+  assert_eq(refused.1.text(), "")
   assert_eq(
-    refused.1.text(),
+    refused.2.text(),
     "Query failed. Check TLS trust, access and server availability.\n",
   )
-  assert_eq(refused.2.text(), "")
   @fs.write_file(
     args[2],
     @json.Json::object({
@@ -62,6 +62,7 @@ async fn main {
       "requests": @json.to_json(requests),
       "refused_exit": @json.to_json(refused.0),
       "refused_stdout": @json.to_json(refused.1.text()),
+      "refused_stderr": @json.to_json(refused.2.text()),
     }).stringify(indent=2) +
     "\n",
   )
