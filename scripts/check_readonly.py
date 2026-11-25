@@ -62,6 +62,16 @@ def main():
     if displayed != ["battery.temperature=-02.50 °C", "ambient.2.temperature=018.125 °C",
                      "ups.temperature=042.70 °C", "ambient.temperature=0.00 °C"]:
         raise SystemExit(f"Incorrect temperature sources, precision or order: {displayed!r}")
+    power = (b"ups.realpower: 00300.50\nups.power: 00500\noutput.L1.power: 35700\n"
+             b"outlet.1.realpower: 0.00\noutlet.4.power: 46.00\noutlet.4.realpower: 28.00\n"
+             b"outlet.3.power: 1\noutlet.3.power: 2\noutlet.2.power: unknown\n"
+             b"ups.realpower.nominal: 750\nups.load: 40\noutput.powerfactor: 0.82\n")
+    output = subprocess.check_output([status, "--snapshot", "-"],
+                                     input=b"ups.status: OL\n" + power, timeout=5).decode()
+    measured = [line for line in output.splitlines() if line.endswith((" W", " VA"))]
+    if measured != ["ups.realpower=00300.50 W", "ups.power=00500 VA", "output.L1.power=35700 VA",
+                    "outlet.1.realpower=0.00 W", "outlet.4.power=46.00 VA", "outlet.4.realpower=28.00 W"]:
+        raise SystemExit(f"Incorrect measured power or units: {measured!r}")
     for flags, reports, charging in (
         ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
         ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),

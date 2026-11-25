@@ -106,6 +106,13 @@ listing order, including indexed probes such as `ambient.2.temperature=018.125 Â
 Each reading keeps its original variable name and precision. A repeated name,
 non-numeric reading or threshold row adds no temperature line.
 
+Measured power keeps its reported source, raw value and unit. For example, a
+single outlet can report `outlet.4.realpower=28.00 W` and `outlet.4.power=46.00 VA`.
+UPS totals, outlet totals and phase readings appear separately in listing order.
+NUT names both `outlet` and `outlet.0` for the total across outlets. A snapshot
+that reports both retains both names.
+A snapshot containing only ratings or percentages yields no measured power line.
+
 A snapshot with `battery.charger.status` uses that reported state for `charging`.
 `charging` yields `true`, while `discharging`, `floating` and `resting` yield
 `false`. A single nonempty value is also printed under its original name.

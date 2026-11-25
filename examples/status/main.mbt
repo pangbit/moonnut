@@ -42,6 +42,12 @@ fn print_snapshot_readings(
       println("battery.charger.status=" + row.value)
     } else if row.temperature_celsius() is Some(_) {
       println(row.name + "=" + row.value + " °C")
+    } else if row.power_reading() is Some(reading) {
+      let unit = match reading {
+        Watts(_) => "W"
+        VoltAmperes(_) => "VA"
+      }
+      println(row.name + "=" + row.value + " " + unit)
     }
   }
 }
