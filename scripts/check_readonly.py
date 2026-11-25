@@ -38,7 +38,38 @@ def check_battery_charge(status):
             raise SystemExit(f"Incorrect battery charge or LB status: {reported!r}, {low!r}")
 
 
+def check_query_exports(query, status):
+    exporter = [sys.executable, ROOT / "scripts/export_upsc_snapshot.py"]
+    batch = ROOT / "samples/device-snapshots.json"
+    listing = subprocess.check_output([*exporter, "--ups", "zeta", batch], timeout=5)
+    if listing != b"ups.status: OL CHRG\nbattery.voltage: 001.50\n":
+        raise SystemExit(f"Unexpected listing from the saved batch: {listing!r}")
+    details = subprocess.check_output([status, "--snapshot", "-"], input=listing, timeout=5)
+    if not {b"raw=OL CHRG", b"battery.voltage=001.50 V"}.issubset(details.splitlines()):
+        raise SystemExit(f"Status could not replay the exported listing: {details!r}")
+    if subprocess.check_output([*exporter, "--ups", "idle", batch], timeout=5):
+        raise SystemExit("Expected an empty listing for idle")
+
+    for ups, reason in (("unlisted", "absent from the export"), ("absent", "UNKNOWN-UPS"),
+                        ("stale", "DATA-STALE")):
+        result = subprocess.run([*exporter, "--ups", ups, batch], capture_output=True, timeout=5)
+        if result.returncode == 0 or result.stdout or reason.encode() not in result.stderr:
+            raise SystemExit(f"Incorrect export outcome for {ups}: {result!r}")
+
+    source = "ups.id: 机房: B\nups.id: \nbattery.voltage: 026.40\n".encode("utf-8")
+    ordered = subprocess.check_output([query, "--snapshot", "-", "--json"], input=source, timeout=5)
+    restored = subprocess.check_output([*exporter, "-"], input=ordered, timeout=5)
+    if restored != source:
+        raise SystemExit(f"Ordered JSON rows did not round-trip: {restored!r}")
+    wrong_format = subprocess.run([*exporter, "--ups", "rack", "-"], input=ordered,
+                                  capture_output=True, timeout=5)
+    if wrong_format.returncode == 0 or wrong_format.stdout or b"--device-snapshots" not in wrong_format.stderr:
+        raise SystemExit("Unlabelled variable rows were accepted as a named device")
+    print("Saved query exports retained complete readings, device errors and ordered variable rows.")
+
+
 def check_saved_examples(query, status, power_events):
+    check_query_exports(query, status)
     samples = ROOT / "samples"
     online = samples / "ups.txt"
     on_battery = samples / "on-battery.txt"

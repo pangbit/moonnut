@@ -59,7 +59,10 @@ The check reads the supplied `samples/ups.txt` as an ordered variable list,
 queries `battery.voltage` (`026.40`), and pipes the listing into the status
 example. Five polls then reproduce a transfer to battery, low battery, an
 unchanged poll and recovery. It checks the output after each poll. This mode
-uses saved files and the three supplied binaries. The full Linux workflow
+also extracts a complete device from the supplied [saved query export](pipeline-values.md#replay-a-saved-query-export)
+and feeds it to the status binary. It checks that a successful empty device
+list and failed selections have distinct outcomes. Both checks use saved files
+and the three supplied binaries. The full Linux workflow
 above also exercises live variable metadata and two-service recovery.
 
 ## Sample devices on one connection
