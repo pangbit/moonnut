@@ -17,7 +17,7 @@ def main():
     run("moon", "check", "--target", "native")
     run("moon", "build", "--frozen", "--target", "native")
     run("moon", "test", "--frozen", "--target", "native", "snapshot_test.mbt")
-    binaries = ROOT / "_build/native/debug/build/cmd"
+    binaries = ROOT / "_build/native/debug/build"
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (
@@ -25,8 +25,10 @@ def main():
             ("upslog_logfile_integration.py", "upslog", []),
             ("upslog_recovery_integration.py", "upslog", ["--scenario", "shared-file"]),
         ):
-            run(sys.executable, "scripts/" + script, "--binary", binaries / tool / (tool + ".exe"),
+            run(sys.executable, "scripts/" + script, "--binary", binaries / "cmd" / tool / (tool + ".exe"),
                 "--evidence", work / (script + ".json"), *extra)
+        run(sys.executable, "scripts/sample_services_integration.py",
+            binaries / "examples/sample_services/sample_services.exe")
         run(sys.executable, "scripts/packaged_snapshot_smoke.py")
 
 

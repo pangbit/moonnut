@@ -46,8 +46,11 @@ python3 scripts/sample_devices_integration.py --refresh _build/native/debug/buil
 
 The sample reads two loopback endpoints and labels results by service and UPS
 name. Send `poll` on stdin for a sample or `retry` to reopen a failed session.
-Each loopback connection attempt has a one-second deadline. EOF ends the example. These fixtures run it with one service disconnecting or
-initially offline.
+Each loopback connection attempt has a one-second deadline. EOF ends the example.
+The standard check runs the four-round fixture below. It verifies that the
+healthy service keeps its connection and returns a sample in every round, and
+that the disconnected service resumes on a new connection after `retry`.
+Run the second command-line fixture to start with one service offline.
 
 ```sh
 moon build --frozen --target native examples/sample_services
