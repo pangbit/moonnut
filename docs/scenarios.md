@@ -32,7 +32,8 @@ The package consumer imports the library from the extracted ZIP.
 
 The sample reports each UPS separately while another driver is unavailable.
 Use `--refresh` to discover each round and see devices join or leave.
-Both checks run four rounds against a temporary loopback fixture.
+With the initial device list, a missing UPS produces an `UNKNOWN-UPS` record.
+The sample keeps reading its peers and resumes the missing UPS if it returns.
 
 ```sh
 moon build --frozen --target native examples/sample_devices

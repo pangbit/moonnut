@@ -29,8 +29,7 @@ async fn main {
         } catch {
           @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
             code == "DRIVER-NOT-CONNECTED" ||
-            (refresh && code == "UNKNOWN-UPS") =>
-            record["error"] = @json.to_json(code)
+            code == "UNKNOWN-UPS" => record["error"] = @json.to_json(code)
           error => raise error
         }
         @stdio.stdout.write(@json.Json::object(record).stringify() + "\n")

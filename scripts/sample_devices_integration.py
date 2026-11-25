@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check four sampling rounds against one local read-only fixture."""
+"""Check per-device sampling against one local read-only fixture."""
 
 import argparse
 import json
@@ -21,7 +21,8 @@ def check(command, *, refresh=False):
             {"rack-a": ("OL", "95"), "rack-b": ("OL", "81")},
             {"rack-a": "DATA-STALE", "rack-b": ("OL", "82")},
             {"rack-a": "DRIVER-NOT-CONNECTED", "rack-b": ("OL", "83")},
-            {"rack-a": ("OB", "64"), "rack-b": ("OL", "84")},
+            {"rack-a": "UNKNOWN-UPS", "rack-b": ("OL", "84")},
+            {"rack-a": ("OB", "64"), "rack-b": ("OL", "85")},
         ]
     expected = []
     requests = []
