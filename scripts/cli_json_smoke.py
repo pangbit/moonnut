@@ -239,9 +239,9 @@ def main():
              ["--get", "demo", "ups.status"], {"ups": "demo", "name": "ups.status", "value": "OL CHRG"})
     run_case(b'GET UPSDESC demo\n', f'UPSDESC demo "{encoded}"\n',
              ["--ups-desc", "demo"], {"ups": "demo", "description": description})
-    run_case(b'GET DESC demo ups.status\n', 'DESC demo ups.status "UPS status"\n',
+    run_case(b'GET DESC demo ups.status\n', f'DESC demo ups.status "{encoded}"\n',
              ["--desc", "demo", "ups.status"],
-             {"ups": "demo", "name": "ups.status", "description": "UPS status"})
+             {"ups": "demo", "name": "ups.status", "description": description})
     run_case(b'GET TYPE demo ups.model\n', 'TYPE demo ups.model RW STRING:32\n',
              ["--type", "demo", "ups.model"],
              {"ups": "demo", "name": "ups.model", "types": ["RW", "STRING:32"]})

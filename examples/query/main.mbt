@@ -668,7 +668,7 @@ async fn main {
         }
       }
       VarDescription(ups, name) => {
-        let description = client.get_var_description(ups, name)
+        let description = client.get_var_description_utf8(ups, name)
         if json_output {
           println(
             @json.Json::object({
