@@ -30,7 +30,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (
-            ("upsrw_options_integration.py", "upsrw", []),
+            ("upsrw_options_integration.py", "upsrw", ["--query", binaries / "examples/query/query.exe"]),
             ("upslog_logfile_integration.py", "upslog", []),
             ("upslog_recovery_integration.py", "upslog", ["--scenario", "shared-file"]),
         ):

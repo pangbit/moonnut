@@ -57,7 +57,9 @@ the visit and leaves the already delivered records available.
 
 Use `--rw-options-jsonl UPS` with the query example to print one JSON object
 per line. An empty list prints no lines and exits successfully. Check the exit
-status to distinguish a complete listing from a partial one.
+status to distinguish a complete listing from a partial one. Run the public
+`python3 scripts/check_readonly.py` workflow to exercise ordered output, an empty
+catalog and a later unavailable variable against synthetic loopback replies.
 
 ### Check the query example on loopback
 
