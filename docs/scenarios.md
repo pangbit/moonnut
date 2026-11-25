@@ -28,6 +28,20 @@ python3 scripts/packaged_snapshot_smoke.py --archive /path/to/pangbit-moonnut-0.
 The package consumer imports the library from the extracted ZIP.
 [Using your own saved samples](metadata.md#run-one-rule-on-live-and-saved-samples)
 
+## Sample devices on one connection
+
+The sample reports each UPS separately while another driver is unavailable.
+Use `--refresh` to discover each round and see devices join or leave.
+Both checks run four rounds against a temporary loopback fixture.
+
+```sh
+moon build --frozen --target native examples/sample_devices
+python3 scripts/sample_devices_integration.py _build/native/debug/build/examples/sample_devices/sample_devices.exe
+python3 scripts/sample_devices_integration.py --refresh _build/native/debug/build/examples/sample_devices/sample_devices.exe
+```
+
+单连接采样示例逐台输出读数或错误；`--refresh` 每轮刷新设备列表。
+
 ## 中文
 
 上面的命令可分别验证变量选项显示、双设备共享日志和仓外快照回放。日志测试使用临时目录和两个合成目标；回放应用只读取本地文件。同一电池采样连续出现两次时，预期输出仍只有三行。
