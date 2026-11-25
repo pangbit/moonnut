@@ -114,6 +114,30 @@ test "power readings distinguish current watts and volt-amperes by source" {
 }
 
 ///|
+test "relative humidity identifies each reported probe and excludes limits" {
+  for
+    (name, raw, expected) in [
+      ("ambient.humidity", "038.8", Some(38.8)),
+      ("ambient.0.humidity", "038.8", Some(38.8)),
+      ("ambient.12.humidity", "041.50", Some(41.5)),
+      ("ambient.3.humidity", "0.00", Some(0.0)),
+      ("ambient.4.humidity", "100", Some(100.0)),
+      ("ambient.3.humidity.maximum", "60", None),
+      ("ambient.3.humidity.high.warning", "70", None),
+      ("ambient.3.humidity.status", "warning-low", None),
+      ("ambient.3.temperature", "25", None),
+      ("ambient.probe.humidity", "30", None),
+      ("ambient..humidity", "30", None),
+      ("ambient.humidity", "unavailable", None),
+      ("ambient.humidity", "NaN", None),
+    ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.relative_humidity_percent(), expected)
+    assert_eq(row.value, raw)
+  }
+}
+
+///|
 test "temperature readings are Celsius and identify their source" {
   for
     (name, raw, expected) in [

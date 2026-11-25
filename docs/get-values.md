@@ -94,6 +94,12 @@ and `ambient.N.temperature`. For a row containing `-02.50`, the result is
 and unreadable values return `None`. NUT uses both `ambient` and `ambient.0`
 for the default external sensor. The variable name identifies the reported row.
 
+For relative humidity, `row.relative_humidity_percent()` reads `ambient.humidity`
+and `ambient.N.humidity`. For example, `ambient.2.humidity: 041.50` yields
+`Some(41.5)` percent RH. Keep `row.name` and `row.value` for the probe identity
+and original precision. Limits, historical minima and maxima, and status text
+yield `None`.
+
 To read battery charge, match `row.battery_charge_reading()` on a live or
 saved row. `battery.charge` gives `ReportedPercent(value)`, and
 `battery.charge.approx` gives `Approximation(text)`, preserving values such as

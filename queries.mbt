@@ -156,20 +156,28 @@ pub fn Variable::power_reading(self : Variable) -> PowerReading? {
 }
 
 ///|
+fn Variable::is_ambient_field(self : Variable, field : StringView) -> Bool {
+  guard self.name.strip_prefix("ambient.") is Some(tail) else { return false }
+  match tail.split_once(".") {
+    Some((index, name)) =>
+      name == field && !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit())
+    None => tail == field
+  }
+}
+
+///|
+/// Read the relative humidity reported by a default or indexed ambient probe, in percent.
+pub fn Variable::relative_humidity_percent(self : Variable) -> Double? {
+  guard self.is_ambient_field("humidity") else { return None }
+  self.finite_number()
+}
+
+///|
 /// Read a reported UPS, battery or ambient temperature in degrees Celsius.
 /// Indexed ambient probes use the NUT name ambient.N.temperature.
 pub fn Variable::temperature_celsius(self : Variable) -> Double? {
-  match self.name {
-    "ups.temperature" | "battery.temperature" | "ambient.temperature" => ()
-    name => {
-      guard name.strip_prefix("ambient.") is Some(tail) &&
-        tail.strip_suffix(".temperature") is Some(index) &&
-        !index.is_empty() &&
-        index.iter().all(ch => ch.is_ascii_digit()) else {
-        return None
-      }
-    }
-  }
+  guard self.name is ("ups.temperature" | "battery.temperature") ||
+    self.is_ambient_field("temperature") else { return None }
   self.finite_number()
 }
 
