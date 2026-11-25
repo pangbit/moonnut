@@ -238,7 +238,7 @@ def main():
     run_case(b'GET VAR demo ups.status\n', 'VAR demo ups.status "OL CHRG"\n',
              ["--get", "demo", "ups.status"], {"ups": "demo", "name": "ups.status", "value": "OL CHRG"})
     run_case(b'GET UPSDESC demo\n', f'UPSDESC demo "{encoded}"\n',
-             ["--ups-desc", "demo"], {"ups": "demo", "description": expected_description})
+             ["--ups-desc", "demo"], {"ups": "demo", "description": description})
     run_case(b'GET DESC demo ups.status\n', 'DESC demo ups.status "UPS status"\n',
              ["--desc", "demo", "ups.status"],
              {"ups": "demo", "name": "ups.status", "description": "UPS status"})

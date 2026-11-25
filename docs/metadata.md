@@ -68,6 +68,9 @@ moon run examples/query --target native -- ups.example.invalid 3493 --desc demo 
 moon run examples/query --target native -- ups.example.invalid 3493 --type demo ups.model --json
 ```
 
+`--ups-desc` reads one named UPS without listing other devices. Both its text
+and JSON output preserve the UTF-8 label and decode NUT escapes such as `\#`.
+
 The type query has this JSON shape (illustrative values):
 
 ```json
@@ -224,6 +227,8 @@ NUT 协议规定省略类型时默认为数值。未知标记原样保留，不�
 GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 parseconf 转义。
 描述/单值读取取回显前缀后的首个值，允许附加字段；TYPE 返回全部值标记，标量缺值仍报错。
 读取接口见[查询 CLI](query-cli.md)。
+
+`--ups-desc` 直接读取指定 UPS 的描述。文本和 JSON 输出都保留中文，并将 `\#` 等转义还原为原字符。
 
 上方三条查询命令分别演示 UPS 描述、变量描述、变量类型及 JSON 输出，可加 `--tls` 强制验证 TLS，
 仅可针对已授权的服务器执行。类型 JSON 含 `ups`、`name`、`types` 字段，示例值

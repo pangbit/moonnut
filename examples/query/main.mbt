@@ -655,7 +655,7 @@ async fn main {
         print_variables(variables, json_output~)
       }
       UpsDescription(ups) => {
-        let description = client.get_ups_description(ups)
+        let description = client.get_ups_description_utf8(ups)
         if json_output {
           println(
             @json.Json::object({
