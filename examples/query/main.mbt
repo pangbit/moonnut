@@ -9,6 +9,7 @@ priv enum Operation {
   ProtocolVersion
   ServerHelp
   Vars(String)
+  Inventory(String)
   AllVarValues(String)
   CppAllVarValues(String)
   MultiUpsValues(Array[String])
@@ -61,8 +62,41 @@ fn usage() -> Unit {
     "--all-values-cpp UPS reads a variable-to-values map using the explicit C++ LIST path.",
   )
   println(
+    "--inventory UPS prints values, descriptions and type flags by variable name as JSON.",
+  )
+  println(
     "--multi-values-cpp [UPS...] reads an explicit C++ pipeline and consumes all remaining arguments.",
   )
+}
+
+///|
+priv suberror InventoryReadError {
+  InventoryReadError(String, String, Error)
+}
+
+///|
+async fn variable_inventory(
+  session : @moonnut.Session,
+  ups : String,
+) -> @json.Json {
+  let values = session.get_all_var_values_cpp(ups)
+  let names = values.keys().collect()
+  names.sort_by(String::lexical_compare)
+  let rows : Map[String, @json.Json] = Map([])
+  for name in names {
+    let description = session.get_var_description_cpp(ups, name) catch {
+      error => raise InventoryReadError("GET DESC", name, error)
+    }
+    let types = session.get_var_type(ups, name) catch {
+      error => raise InventoryReadError("GET TYPE", name, error)
+    }
+    rows[name] = @json.Json::object({
+      "values": @json.to_json(values[name]),
+      "description": @json.Json::string(description),
+      "types": @json.to_json(types),
+    })
+  }
+  @json.Json::object(rows)
 }
 
 ///|
@@ -143,6 +177,11 @@ async fn main {
         }
         "--vars" if !operation_set && index + 1 < args.length() => {
           operation = Vars(args[index + 1])
+          operation_set = true
+          index += 2
+        }
+        "--inventory" if !operation_set && index + 1 < args.length() => {
+          operation = Inventory(args[index + 1])
           operation_set = true
           index += 2
         }
@@ -275,6 +314,12 @@ async fn main {
       password?=@env.get_env_var("MOONNUT_PASSWORD"),
     )
     match operation {
+      Inventory(ups) => {
+        let result = client.with_session(session => {
+          variable_inventory(session, ups)
+        })
+        println(result.stringify())
+      }
       CppAllVarValues(ups) =>
         println(@json.to_json(client.get_all_var_values_cpp(ups)).stringify())
       CppUpsNames =>
@@ -541,6 +586,20 @@ async fn main {
       }
     }
   } catch {
+    InventoryReadError(stage, name, error) => {
+      let reason = match error {
+        @moonnut.NutError::Server("VAR-NOT-SUPPORTED") =>
+          "variable no longer supported (VAR-NOT-SUPPORTED)"
+        @moonnut.NutError::UnexpectedEof
+        | @moonnut.NutError::ConnectionClosed => "server disconnected"
+        _ => "metadata read failed"
+      }
+      let variable = @json.Json::string(name).stringify()
+      @stdio.stderr.write(
+        "Inventory failed at \{stage} for \{variable}: \{reason}\n",
+      )
+      @env.exit(1)
+    }
     @moonnut.NutError::NoDeviceData => {
       @stdio.stderr.write("Error: Invalid device\n")
       @env.exit(1)

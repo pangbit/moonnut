@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "_build/native/debug/build/examples/query/query.exe"
 
 
-def run_case(command, response, args, expected=None, *, success=True):
+def run_case(command, response, args, expected=None, *, success=True, followups=()):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
@@ -25,15 +25,11 @@ def run_case(command, response, args, expected=None, *, success=True):
                 conn, _ = listener.accept()
                 with conn:
                     conn.settimeout(5)
-                    request = bytearray()
-                    while not request.endswith(b'\n'):
-                        part = conn.recv(1)
-                        if not part:
-                            raise EOFError()
-                        request.extend(part)
-                        assert len(request) <= 1024
-                    assert bytes(request) == command
-                    conn.sendall(response.encode("utf-8"))
+                    with conn.makefile("rb") as wire:
+                        for request, reply in ((command, response), *followups):
+                            observed = wire.readline(1025)
+                            assert observed == request, (observed, request)
+                            conn.sendall(reply.encode("utf-8"))
         except Exception as error:
             errors.append(error)
 
@@ -49,6 +45,53 @@ def run_case(command, response, args, expected=None, *, success=True):
         assert json.loads(result.stdout) == expected, repr(result.stdout)
     else:
         assert "ACCESS-DENIED" not in result.stdout
+    return result
+
+
+def check_inventory():
+    run_case(
+        b"LIST VAR rack\n",
+        'BEGIN LIST VAR rack\nVAR rack vendor.note ""\nVAR rack battery.runtime "00120"\n'
+        'VAR rack vendor.label "spare"\nVAR rack ups.id "Étage B"\nEND LIST VAR rack\n',
+        ["--inventory", "rack"],
+        {
+            "battery.runtime": {"values": ["00120"], "description": "Battery runtime (seconds)", "types": ["NUMBER"]},
+            "ups.id": {"values": ["Étage B"], "description": "UPS system identifier", "types": ["RW", "STRING:64"]},
+            "vendor.label": {"values": ["spare"], "description": "", "types": ["STRING:32"]},
+            "vendor.note": {"values": [""], "description": "Description unavailable", "types": ["RW", "STRING:32"]},
+        },
+        followups=[
+            (b"GET DESC rack battery.runtime\n", 'DESC rack battery.runtime "Battery runtime (seconds)"\n'),
+            (b"GET TYPE rack battery.runtime\n", "TYPE rack battery.runtime NUMBER\n"),
+            (b"GET DESC rack ups.id\n", 'DESC rack ups.id "UPS system identifier"\n'),
+            (b"GET TYPE rack ups.id\n", "TYPE rack ups.id RW STRING:64\n"),
+            (b"GET DESC rack vendor.label\n", 'DESC rack vendor.label ""\n'),
+            (b"GET TYPE rack vendor.label\n", "TYPE rack vendor.label STRING:32\n"),
+            (b"GET DESC rack vendor.note\n", 'DESC rack vendor.note "Description unavailable"\n'),
+            (b"GET TYPE rack vendor.note\n", "TYPE rack vendor.note RW STRING:32\n"),
+        ],
+    )
+
+
+def check_inventory_changes():
+    listing = ('BEGIN LIST VAR rack\nVAR rack battery.runtime "00120"\n'
+               'VAR rack ups.id "fixture"\nVAR rack vendor.note ""\nEND LIST VAR rack\n')
+    for stage, reply, reason in [
+        ("GET TYPE", "ERR VAR-NOT-SUPPORTED\n", "variable no longer supported (VAR-NOT-SUPPORTED)"),
+        ("GET TYPE", "", "server disconnected"),
+        ("GET DESC", "", "server disconnected"),
+    ]:
+        followups = [
+            (b"GET DESC rack battery.runtime\n", 'DESC rack battery.runtime "Battery runtime (seconds)"\n'),
+            (b"GET TYPE rack battery.runtime\n", "TYPE rack battery.runtime NUMBER\n"),
+        ]
+        if stage == "GET TYPE":
+            followups.append((b"GET DESC rack ups.id\n", 'DESC rack ups.id "UPS system identifier"\n'))
+        # An empty final reply closes the fixture socket before the client receives a line.
+        followups.append((f"{stage} rack ups.id\n".encode(), reply))
+        result = run_case(b"LIST VAR rack\n", listing, ["--inventory", "rack"], success=False, followups=followups)
+        assert result.returncode == 1 and result.stdout == ""
+        assert result.stderr == f'Inventory failed at {stage} for "ups.id": {reason}\n', result.stderr
 
 
 def main():
@@ -101,7 +144,15 @@ def main():
                                   ("NETVER", "net-version", "1.3"), ("PROTVER", "protocol-version", "1.3"),
                                   ("HELP", "server-help", "Commands: HELP VER")]:
         run_case((command + "\n").encode(), value + "\n", ["--" + flag], value)
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, discovery, empty result and failure exit passed (20 cases)")
+    run_case(b"LIST UPS\n", "BEGIN LIST UPS\nUPS rack Rack\nUPS desk Desk\nEND LIST UPS\n",
+             ["--all-clients"], {"rack": ["192.0.2.7", "192.0.2.7"]}, followups=[
+                 (b"LIST CLIENT rack\n", "BEGIN LIST CLIENT rack\nCLIENT rack 192.0.2.7\n"
+                                          "CLIENT rack 192.0.2.7\nEND LIST CLIENT rack\n"),
+                 (b"LIST CLIENT desk\n", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk\n"),
+             ])
+    check_inventory()
+    check_inventory_changes()
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (25 cases)")
 
 
 if __name__ == "__main__":
