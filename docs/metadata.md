@@ -373,7 +373,8 @@ Other rows remain eligible, including missing and newly reported status fields.
 It ignores row order and differences in the amount of horizontal whitespace.
 Each `-` line comes from the earlier capture and each `+` line from the later
 capture. Exit status is 0 for reported changes, 1 for no reportable change,
-and 2 for an input or executable error.
+and 2 for an input or executable error. Both captures must contain variable
+rows. An empty capture produces a diagnostic and no change report.
 
 ### Replay interleaved snapshots from several UPSes
 

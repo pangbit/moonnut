@@ -19,7 +19,10 @@ def read_listing(query, path):
         run = subprocess.run([query, "--snapshot", "-", "--json"], stdin=stream, capture_output=True)
     if run.returncode:
         raise ValueError(f"{path}: {run.stderr.decode('utf-8', errors='replace').strip()}")
-    return [(row["name"], row["value"]) for row in json.loads(run.stdout)]
+    rows = json.loads(run.stdout)
+    if not rows:
+        raise ValueError(f"{path}: no variable rows to compare")
+    return [(row["name"], row["value"]) for row in rows]
 
 
 def comparison_key(row):

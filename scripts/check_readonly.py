@@ -70,8 +70,32 @@ def check_query_exports(query, status):
     print("Saved query exports retained complete readings, device errors and ordered variable rows.")
 
 
+def check_snapshot_comparison(query):
+    compare = [sys.executable, ROOT / "scripts/compare_upsc_snapshots.py", "--query", query]
+    online = ROOT / "samples/ups.txt"
+    battery = ROOT / "samples/on-battery.txt"
+    changed = subprocess.check_output([*compare, online, battery], timeout=5)
+    if changed.splitlines() != [b"-battery.charge: 95", b"-ups.status: OL CHRG",
+                                b"+battery.charge: 60", b"+ups.status: OB DISCHRG"]:
+        raise SystemExit(f"Unexpected changes between supplied listings: {changed!r}")
+    with tempfile.TemporaryDirectory() as tmp:
+        left, right = Path(tmp) / "before.txt", Path(tmp) / "after.txt"
+        left.write_bytes(b"battery.voltage: 026.40\n")
+        right.write_bytes(b"battery.voltage: 024.50\n")
+        quiet = subprocess.run([*compare, left, right], capture_output=True, timeout=5)
+        if quiet.returncode != 1 or quiet.stdout or quiet.stderr:
+            raise SystemExit(f"Numeric measurement drift was reported: {quiet!r}")
+        right.write_bytes(b"")
+        for before, after in ((online, right), (right, online)):
+            result = subprocess.run([*compare, before, after], capture_output=True, timeout=5)
+            if result.returncode != 2 or result.stdout or b"no variable rows" not in result.stderr:
+                raise SystemExit(f"An empty capture produced a comparison: {result!r}")
+    print("Saved comparison detected status changes, filtered voltage drift and rejected empty captures.")
+
+
 def check_saved_examples(query, status, power_events):
     check_query_exports(query, status)
+    check_snapshot_comparison(query)
     samples = ROOT / "samples"
     online = samples / "ups.txt"
     on_battery = samples / "on-battery.txt"
