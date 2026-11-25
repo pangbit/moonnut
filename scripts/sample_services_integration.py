@@ -121,7 +121,7 @@ def check(executable, offline_at_start=False, driver_unavailable=False, partial_
                 process.stdin.write((action + "\n").encode())
                 if driver_unavailable:
                     result = driver_sample(left, number)
-                elif offline_at_start and number < 4:
+                elif offline_at_start and number < 3:
                     result = {"error": "connect_failed"}
                 elif number == 1:
                     result = reply(left, "OL", "95")

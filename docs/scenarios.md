@@ -69,6 +69,10 @@ that the disconnected service resumes on a new connection after `retry`.
 The standard check also drops the first connection after one variable row. Its
 incomplete list produces an error for that sample, while the peer supplies its
 complete values. Use `--offline-at-start` to start with one service offline.
+The first sample reports `connect_failed` if the startup connection failed. An
+unsuccessful `retry` before the first successful connection also reports
+`connect_failed`. Subsequent `poll` rounds report `disconnected` until an
+explicit `retry` reconnects. The healthy service keeps reporting `values`.
 
 ```sh
 moon build --frozen --target native examples/sample_services

@@ -2,11 +2,13 @@
 priv struct Service {
   client : @moonnut.Client
   mut session : @moonnut.Session?
+  mut unreported_connect_failure : Bool
 }
 
 ///|
 async fn Service::connect(self : Service) -> Unit {
   self.session = Some(self.client.connect()) catch { _ => None }
+  self.unreported_connect_failure = self.session is None
 }
 
 ///|
@@ -21,7 +23,13 @@ async fn Service::sample(self : Service, ups : String, retry~ : Bool) -> Json {
     self.connect()
   }
   guard self.session is Some(session) else {
-    fields["error"] = @json.to_json("connect_failed")
+    let reason = if self.unreported_connect_failure {
+      "connect_failed"
+    } else {
+      "disconnected"
+    }
+    self.unreported_connect_failure = false
+    fields["error"] = @json.to_json(reason)
     return @json.Json::object(fields)
   }
   if session.is_closed() {
@@ -69,7 +77,11 @@ async fn monitor(
       let inbox : @async.Queue[Bool] = @async.Queue(kind=Blocking(1))
       inboxes.push(inbox)
       group.spawn_bg(no_wait=true, () => {
-        let service : Service = { client, session: None, }
+        let service : Service = {
+          client,
+          session: None,
+          unreported_connect_failure: false,
+        }
         defer (if service.session is Some(session) { session.close() })
         start(service)
         for ;; {
