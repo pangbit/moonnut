@@ -74,3 +74,21 @@ async test "a ready service delivers its first sample before the other service d
   })
   assert_eq(records, expected)
 }
+
+///|
+async test "UTF-8 command files can start with a signature or contain only the signature" {
+  let client = @moonnut.Client::new("127.0.0.1", security=Plaintext)
+  for (lines, expected) in [(["\u{FEFF}poll\r", "poll"], 2), (["\u{FEFF}"], 0)] {
+    let input = lines.iter()
+    let mut rounds = 0
+    monitor(
+      [client],
+      "rack",
+      stream=false,
+      start=_ => (),
+      next_action=() => input.next(),
+      emit=_ => rounds += 1,
+    )
+    assert_eq(rounds, expected)
+  }
+}

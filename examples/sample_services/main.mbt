@@ -94,8 +94,19 @@ async fn monitor(
       })
     }
     let mut round = 0
+    let mut first_line = true
     while next_action() is Some(action) {
-      let retry = match action.strip_suffix("\r").unwrap_or(action[:]) {
+      let line = if first_line {
+        first_line = false
+        match action.strip_prefix("\u{FEFF}") {
+          Some(rest) if rest.is_empty() => continue
+          Some(rest) => rest
+          None => action[:]
+        }
+      } else {
+        action[:]
+      }
+      let retry = match line.strip_suffix("\r").unwrap_or(line) {
         "poll" => false
         "retry" => true
         _ => fail("Expected poll or retry")

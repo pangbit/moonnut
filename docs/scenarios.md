@@ -62,6 +62,8 @@ python3 scripts/sample_devices_integration.py --refresh _build/native/debug/buil
 The sample reads two loopback endpoints and labels results by service and UPS
 name. Send `poll` on stdin for a sample or `retry` to reopen a failed session.
 The sampler accepts LF and CRLF command lines, including a final command at EOF.
+A UTF-8 file may begin with a byte order mark. An empty file or a file containing
+only the mark produces no rounds.
 Each loopback connection attempt has a one-second deadline. EOF ends the example.
 The standard workflow runs all five dual-service modes. The four-round
 disconnect fixture verifies that the

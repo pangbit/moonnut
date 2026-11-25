@@ -132,7 +132,8 @@ def check(executable, offline_at_start=False, driver_unavailable=False, partial_
             for number, action in enumerate(actions, 1):
                 # Mix Unix and Windows lines in the same command stream.
                 ending = "\r\n" if number % 2 == 0 else "\n"
-                process.stdin.write((action + ending).encode("ascii"))
+                encoding = "utf-8-sig" if number == 1 else "utf-8"
+                process.stdin.write((action + ending).encode(encoding))
                 if driver_unavailable:
                     result = driver_sample(left, number)
                 elif offline_at_start and number < 3:
