@@ -45,6 +45,7 @@ priv enum Operation {
 
 ///|
 fn usage() -> Unit {
+  println("Usage: query --snapshot FILE [--json]")
   println(
     "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --ups-utf8 | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
@@ -87,6 +88,20 @@ fn variables_json(variables : Array[@moonnut.Variable]) -> Json {
       })
     }),
   )
+}
+
+///|
+fn print_variables(
+  variables : Array[@moonnut.Variable],
+  json_output~ : Bool,
+) -> Unit {
+  if json_output {
+    println(variables_json(variables).stringify())
+  } else {
+    for variable in variables {
+      println(variable.name + "\t" + variable.value)
+    }
+  }
 }
 
 ///|
@@ -173,6 +188,26 @@ async fn variable_inventory(
 /// Connect only to an explicitly supplied server. No default device is polled.
 async fn main {
   let args = @env.args()
+  if args.length() > 1 && args[1] == "--snapshot" {
+    guard args.length() == 3 || (args.length() == 4 && args[3] == "--json") else {
+      @stdio.stderr.write("Usage: query --snapshot FILE [--json]\n")
+      @env.exit(2)
+    }
+    let text = @fs.read_file(args[2]).text() catch {
+      _ => {
+        @stdio.stderr.write("Could not read the upsc snapshot.\n")
+        @env.exit(1)
+      }
+    }
+    let variables = @moonnut.parse_upsc_snapshot(text) catch {
+      _ => {
+        @stdio.stderr.write("Expected a complete upsc variable listing.\n")
+        @env.exit(1)
+      }
+    }
+    print_variables(variables, json_output=args.length() == 4)
+    return
+  }
   if args.length() < 3 {
     usage()
     return
@@ -586,13 +621,7 @@ async fn main {
           WritableUtf8(_) => client.list_rw_utf8(ups)
           _ => client.list_vars(ups)
         }
-        if json_output {
-          println(variables_json(variables).stringify())
-        } else {
-          for variable in variables {
-            println(variable.name + "\t" + variable.value)
-          }
-        }
+        print_variables(variables, json_output~)
       }
       UpsDescription(ups) => {
         let description = client.get_ups_description(ups)

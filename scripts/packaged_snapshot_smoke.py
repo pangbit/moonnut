@@ -1,6 +1,7 @@
 """Check independent query and saved-notification apps built from the local package."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="test this exact local package ZIP")
-    parser.add_argument("--check-query", action="store_true", help="also run the device snapshots query")
+    parser.add_argument("--check-query", action="store_true", help="also read saved variables and check the empty device selection")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="moonnut-package-") as tmp:
         work = Path(tmp)
@@ -52,14 +53,22 @@ def main():
         subprocess.run(["moon", "work", "init", "sdk", *examples],
                        cwd=work, stdout=sys.stderr, check=True)
         if args.check_query:
-            query = subprocess.run(
-                ["moon", "run", "--frozen", "--target", "native", ".", "--",
-                 "127.0.0.1", "1", "--plaintext", "--device-snapshots"],
-                cwd=work / "query", stdout=subprocess.PIPE, text=True, check=True, timeout=60,
-                env={k: v for k, v in os.environ.items() if not k.startswith("MOONNUT_")},
-            )
-            if query.stdout != "[]\n":
-                raise SystemExit(f"Expected an empty device snapshot report, got {query.stdout!r}")
+            def run_query(*args):
+                return subprocess.check_output(
+                    ["moon", "run", "--frozen", "--target", "native", ".", "--", *args],
+                    cwd=work / "query", text=True, timeout=60,
+                    env={k: v for k, v in os.environ.items() if not k.startswith("MOONNUT_")},
+                )
+
+            empty = run_query("127.0.0.1", "1", "--plaintext", "--device-snapshots")
+            if empty != "[]\n":
+                raise SystemExit(f"Expected an empty device snapshot report, got {empty!r}")
+            saved = work / "listing.txt"
+            saved.write_bytes("\ufeffups.id: 机房: B\r\nups.id: \r\nbattery.voltage: 001.50\r\n".encode())
+            rows = json.loads(run_query("--snapshot", saved, "--json"))
+            if rows != [{"name": "ups.id", "value": "机房: B"}, {"name": "ups.id", "value": ""},
+                        {"name": "battery.voltage", "value": "001.50"}]:
+                raise SystemExit(f"Unexpected rows from the saved listing: {rows!r}")
 
         app = work / "power_events"
         frames = (
