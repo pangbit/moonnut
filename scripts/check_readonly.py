@@ -27,6 +27,7 @@ def main():
     run("moon", "build", "--frozen", *native)
     run("moon", "test", "--frozen", *native, "snapshot_test.mbt")
     run("moon", "test", "--frozen", *native, "session_wbtest.mbt", "--filter", "device snapshots *")
+    run("moon", "test", "--frozen", *native, "examples/sample_services")
     binaries = target / "native/debug/build"
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
