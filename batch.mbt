@@ -65,6 +65,7 @@ pub(all) enum SnapshotReading {
   Variables(Array[Variable])
   ServerError(String)
   Incomplete
+  ReadTimedOut
   NotAttempted
 }
 
@@ -144,6 +145,7 @@ async fn Session::read_snapshot_queries(
           )
         } catch {
           Server(code) if !self.closed => SnapshotReading::ServerError(code)
+          @async.TimeoutError if self.closed => SnapshotReading::ReadTimedOut
           UnexpectedEof | @os_error.OSError(_) if self.closed =>
             SnapshotReading::Incomplete
           error => raise error

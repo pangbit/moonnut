@@ -64,12 +64,13 @@ their wire order, UTF-8 text and numeric spelling. Values may change between rea
 | `Variables(rows)` | Complete response. An empty array means the server listed no variables. |
 | `ServerError(code)` | The server reported this code before listing any variables. The next UPS is still queried. |
 | `Incomplete` | EOF or an OS I/O failure interrupted this read. Partial rows are discarded. |
-| `NotAttempted` | The connection was lost during an earlier read, so this UPS was never queried. |
+| `ReadTimedOut` | The per-read deadline expired. The session was closed and earlier complete results are retained. |
+| `NotAttempted` | The session closed during an earlier read, so this UPS was never queried. |
 
 The query example accepts `--device-snapshots UPS...` as its final option and
 prints a JSON array with `ups`, `status`, and either `variables` or `code` when
 available. A completed report exits successfully even if it contains device
-errors. An empty selection returns `[]` offline. Connection setup, timeouts,
+errors. An empty selection returns `[]` offline. Connection setup, whole-operation deadlines,
 TLS errors, protocol errors and configured limit errors propagate; the CLI exits nonzero
 for these failures. This interface sends no automatic retry.
 

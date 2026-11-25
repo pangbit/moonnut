@@ -277,6 +277,7 @@ pub(all) enum SnapshotReading {
   Variables(Array[Variable])
   ServerError(String)
   Incomplete
+  ReadTimedOut
   NotAttempted
 }
 pub fn SnapshotReading::equal(Self, Self) -> Bool

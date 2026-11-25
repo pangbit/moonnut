@@ -198,6 +198,90 @@ async test "cancelled persistent request closes the stream without replay" {
 }
 
 ///|
+async fn waiting_snapshot(
+  read_ms~ : Int32,
+  operation_ms? : Int32,
+  check : async (Session, @async.Semaphore) -> Unit,
+) -> Unit {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let waiting = @async.Semaphore(1, initial_value=0)
+  let client = Client::new(
+    "127.0.0.1",
+    port=server.addr.port(),
+    security=Plaintext,
+    read_timeout_ms=read_ms,
+    timeout_ms?=operation_ms,
+  )
+  @async.with_timeout(4000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let (tcp, _) = server.accept()
+        defer tcp.close()
+        assert_eq(tcp.read_until("\n"), Some("LIST VAR \"ready\""))
+        tcp.write(
+          "BEGIN LIST VAR ready\nVAR ready ups.status OL\nEND LIST VAR ready\n",
+        )
+        assert_eq(tcp.read_until("\n"), Some("LIST VAR \"waiting\""))
+        waiting.release()
+        assert_eq(tcp.read_until("\n"), Some("LOGOUT"))
+        assert_eq(tcp.read_some(), None)
+      })
+      let session = client.connect()
+      defer session.close()
+      check(session, waiting)
+      assert_true(session.is_closed())
+    })
+  })
+}
+
+///|
+async test "device snapshots retain completed reads when a per-read deadline expires" {
+  waiting_snapshot(read_ms=200, (session, _) => {
+    let rows = session.read_device_snapshots(["ready", "waiting", "later"])
+    assert_eq(rows, [
+      {
+        ups: "ready",
+        reading: Variables([{ name: "ups.status", value: "OL", }]),
+      },
+      { ups: "waiting", reading: ReadTimedOut, },
+      { ups: "later", reading: NotAttempted, },
+    ])
+  })
+}
+
+///|
+async test "device snapshots propagate a whole-operation deadline" {
+  waiting_snapshot(read_ms=3000, operation_ms=200, (session, _) => {
+    let timed_out = try {
+      ignore(session.read_device_snapshots(["ready", "waiting", "later"]))
+      false
+    } catch {
+      @async.TimeoutError => true
+      error => raise error
+    }
+    assert_true(timed_out)
+  })
+}
+
+///|
+async test "device snapshots propagate caller cancellation" {
+  waiting_snapshot(read_ms=3000, (session, waiting) => {
+    @async.with_task_group(group => {
+      let read = group.spawn(() => {
+        let result = @async.handle_cancellation(() => {
+          session.read_device_snapshots(["ready", "waiting", "later"])
+        })
+        assert_true(result is None)
+      })
+      waiting.acquire()
+      read.cancel()
+      read.wait()
+    })
+  })
+}
+
+///|
 async test "variable options can be read after a complete stale reply" {
   session_fixture(
     [

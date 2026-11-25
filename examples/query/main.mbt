@@ -101,6 +101,7 @@ fn device_snapshot_json(row : @moonnut.DeviceSnapshot) -> Json {
       "server_error"
     }
     Incomplete => "incomplete"
+    ReadTimedOut => "read_timeout"
     NotAttempted => "not_attempted"
   }
   fields["status"] = @json.to_json(status)
