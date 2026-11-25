@@ -14,6 +14,24 @@ pub(all) struct Variable {
 }
 
 ///|
+/// Read a reported UPS, battery or ambient temperature in degrees Celsius.
+/// Indexed ambient probes use the NUT name ambient.N.temperature.
+pub fn Variable::temperature_celsius(self : Variable) -> Double? {
+  match self.name {
+    "ups.temperature" | "battery.temperature" | "ambient.temperature" => ()
+    name => {
+      guard name.strip_prefix("ambient.") is Some(tail) &&
+        tail.strip_suffix(".temperature") is Some(index) &&
+        !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit()) else {
+        return None
+      }
+    }
+  }
+  let celsius = @string.parse_double(self.value.trim()) catch { _ => return None }
+  if celsius.is_finite() { Some(celsius) } else { None }
+}
+
+///|
 /// Display the UPS-reported battery.runtime in hours, minutes and whole seconds.
 /// Fractional seconds are truncated. Unknown or invalid readings return None.
 pub fn format_battery_runtime(value : String) -> String? {

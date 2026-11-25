@@ -1,4 +1,27 @@
 ///|
+test "temperature readings are Celsius and identify their source" {
+  for
+    (name, raw, expected) in [
+      ("ups.temperature", "042.70", Some(42.7)),
+      ("battery.temperature", "-02.50", Some(-2.5)),
+      ("ambient.temperature", "0.00", Some(0.0)),
+      ("ambient.0.temperature", " 0.50 ", Some(0.5)),
+      ("ambient.2.temperature", "018.125", Some(18.125)),
+      ("ambient.2.temperature.high", "35", None),
+      ("ambient.probe.temperature", "32", None),
+      ("ambient.humidity", "42", None),
+      ("ups.temperature", "", None),
+      ("battery.temperature", "unavailable", None),
+      ("ambient.temperature", "NaN", None),
+      ("ambient.temperature", "Infinity", None),
+    ] {
+    let variable : @moonnut.Variable = { name, value: raw, }
+    assert_eq(variable.temperature_celsius(), expected)
+    assert_eq(variable.value, raw)
+  }
+}
+
+///|
 test "reported battery runtime keeps cumulative hours and truncates subsecond readings" {
   for
     (reading, clock) in [

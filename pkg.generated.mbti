@@ -351,6 +351,7 @@ pub(all) struct Variable {
 }
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::not_equal(Self, Self) -> Bool
+pub fn Variable::temperature_celsius(Self) -> Double?
 pub fn Variable::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

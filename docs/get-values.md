@@ -86,6 +86,14 @@ returns `Some("25:01:01")` for `90061` seconds. The formatter drops fractional
 seconds and returns `None` for empty, negative, malformed or out-of-range values.
 Keep the original reading when your application needs its exact spelling.
 
+For temperature charts, each `Variable` from `session.list_vars_utf8(ups)` or
+`parse_upsc_snapshot(text)` provides `row.temperature_celsius()`. It returns a
+finite number for `ups.temperature`, `battery.temperature`, `ambient.temperature`
+and `ambient.N.temperature`. For a row containing `-02.50`, the result is
+`Some(-2.5)` and `row.value` retains the original text. Thresholds, humidity
+and unreadable values return `None`. NUT uses both `ambient` and `ambient.0`
+for the default external sensor. The variable name identifies the reported row.
+
 For a single localized value, use `client.get_var_utf8(ups, name)` or
 `session.get_var_utf8(ups, name)`. The query example accepts
 `--get-utf8 UPS VARIABLE --json`. The value retains UTF-8 text and decodes NUT
