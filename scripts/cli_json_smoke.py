@@ -50,6 +50,19 @@ def run_case(command, response, args, expected=None, *, success=True, followups=
     return result
 
 
+def check_scalar_errors():
+    request = b"GET VAR demo ups.contact\n"
+    for flag, code in [("--get", "DATA-STALE"), ("--get-utf8", "VAR-NOT-SUPPORTED"),
+                       ("--get", "UNKNOWN-UPS"), ("--get-utf8", "DRIVER-NOT-CONNECTED")]:
+        result = run_case(request, f"ERR {code}\n", [flag, "demo", "ups.contact"], success=False)
+        assert result.returncode == 1 and result.stderr == f"Could not read variable ({code}).\n"
+    fallback = run_case(request, "ERR FEATURE-NOT-SUPPORTED\n",
+                        ["--get", "demo", "ups.contact"], success=False)
+    assert fallback.stderr == "Query failed. Check TLS trust, access and server availability.\n"
+    run_case(request, 'VAR demo ups.contact ""\n', ["--get-utf8", "demo", "ups.contact"],
+             {"ups": "demo", "name": "ups.contact", "value": ""})
+
+
 def check_rw_utf8():
     response = ('BEGIN LIST RW demo\nRW demo ups.id "机房 A"\n'
                 'RW demo device.note ""\nEND LIST RW demo\n')
@@ -282,10 +295,11 @@ def main():
     check_enum_utf8()
     check_variable_options()
     check_device_snapshots()
+    check_scalar_errors()
     check_inventory()
     check_selected_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (47 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (53 cases)")
 
 
 if __name__ == "__main__":

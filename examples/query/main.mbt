@@ -779,9 +779,20 @@ async fn main {
         }
       }
       Var(ups, name) | VarUtf8(ups, name) => {
-        let value = match operation {
-          VarUtf8(_, _) => client.get_var_utf8(ups, name)
-          _ => client.get_var(ups, name)
+        let value = try {
+          match operation {
+            VarUtf8(_, _) => client.get_var_utf8(ups, name)
+            _ => client.get_var(ups, name)
+          }
+        } catch {
+          @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
+            code == "DRIVER-NOT-CONNECTED" ||
+            code == "UNKNOWN-UPS" ||
+            code == "VAR-NOT-SUPPORTED" => {
+            @stdio.stderr.write("Could not read variable (\{code}).\n")
+            @env.exit(1)
+          }
+          error => raise error
         }
         if json_output {
           println(

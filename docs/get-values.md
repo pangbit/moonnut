@@ -52,7 +52,9 @@ options before it. Its JSON is the full token array; `--get-values` returns
 `{"ups":"demo","name":"ups.status","values":[...]}`. This example format is
 additional to the official CLI interfaces. When a read fails, the query example
 writes the diagnostic to stderr and exits with a nonzero status. An empty scalar
-value from a successful read is still returned on stdout.
+value from a successful read is still returned on stdout. For `--get` and
+`--get-utf8`, stderr identifies `DATA-STALE`, `DRIVER-NOT-CONNECTED`, `UNKNOWN-UPS`
+and `VAR-NOT-SUPPORTED` by their protocol codes.
 The default still tries unverified
 TLS and permits plaintext on STARTTLS refusal; use explicit verification as above.
 
