@@ -113,6 +113,12 @@ NUT names both `outlet` and `outlet.0` for the total across outlets. A snapshot
 that reports both retains both names.
 A snapshot containing only ratings or percentages yields no measured power line.
 
+A snapshot with `input.voltage: 0230.50` and `input.frequency: 050.00`
+displays `input.voltage=0230.50 V` and `input.frequency=050.00 Hz`.
+Each aggregate input reading appears independently when the listing contains
+one numeric value for its name. A nominal rating or threshold supplies no
+current measurement.
+
 If reported, `input.source` identifies the **current input** and
 `input.transfer.reason` gives the device's reason for its **last transfer to
 battery**. The latter can still be present after mains power returns.
@@ -303,6 +309,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
+`input.voltage` 与 `input.frequency` 分别显示设备的输入电压（V）和频率（Hz），保留原始小数位。
 清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。
 
 MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snapshot(text)`。

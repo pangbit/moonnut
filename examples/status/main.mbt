@@ -52,6 +52,12 @@ fn print_snapshot_readings(
         _ => row.value + " %"
       }
       println(row.name + "=" + value)
+    } else if row.input_line_reading() is Some(reading) {
+      let unit = match reading {
+        Volts(_) => "V"
+        Hertz(_) => "Hz"
+      }
+      println(row.name + "=" + row.value + " " + unit)
     } else if row.temperature_celsius() is Some(_) {
       println(row.name + "=" + row.value + " °C")
     } else if row.power_reading() is Some(reading) {
