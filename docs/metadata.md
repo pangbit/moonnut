@@ -92,9 +92,11 @@ For a migration from NUT, save the successful standard output of a single
 
 ```sh
 moon run examples/status --target native -- --snapshot "samples/ups.txt"
+moon run examples/status --target native -- --snapshot - < "samples/ups.txt"
 ```
 
-The example reads the single `ups.status: ` row, preserves its value and
+Use `-` to read one complete listing from standard input through EOF, or `./-`
+for a file named `-`. The example reads the single `ups.status: ` row, preserves its value and
 unknown flags, and reports an error if the row is missing or repeated.
 
 MoonBit monitoring rules can pass the saved text to
@@ -249,7 +251,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 ### 按多个标记解释状态
 
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
-保存的标准输出。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
+保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 
 MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snapshot(text)`。

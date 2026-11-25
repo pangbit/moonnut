@@ -14,10 +14,17 @@ async fn main {
   let args = @env.args()
   let raw = if args.length() > 1 && args[1] == "--snapshot" {
     guard args.length() == 3 else {
-      @stdio.stderr.write("Usage: status --snapshot FILE\n")
+      @stdio.stderr.write("Usage: status --snapshot FILE|-\n")
       @env.exit(1)
     }
-    let text = @moonnut.decode_upsc_snapshot(@fs.read_file(args[2]).binary()) catch {
+    let text = try {
+      let data = if args[2] == "-" {
+        @stdio.stdin.read_all()
+      } else {
+        @fs.read_file(args[2])
+      }
+      @moonnut.decode_upsc_snapshot(data.binary())
+    } catch {
       _ => {
         @stdio.stderr.write("Could not read the upsc snapshot.\n")
         @env.exit(1)

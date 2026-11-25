@@ -29,6 +29,12 @@ def main():
     run("moon", "test", "--frozen", *native, "session_wbtest.mbt", "--filter", "device snapshots *")
     run("moon", "test", "--frozen", *native, "examples/sample_services")
     binaries = target / "native/debug/build"
+    status = binaries / "examples/status/status.exe"
+    expected = subprocess.check_output([status, "OL CHRG"], timeout=5)
+    from_pipe = subprocess.check_output(
+        [status, "--snapshot", "-"], input=b"ups.id: demo\nups.status: OL CHRG\n", timeout=5)
+    if from_pipe != expected:
+        raise SystemExit("Piped upsc listing produced different status flags")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (
