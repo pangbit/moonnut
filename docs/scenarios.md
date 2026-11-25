@@ -141,7 +141,10 @@ is `recovered`. Further complete lists are `readable`. These labels describe
 observed reads of that source, including complete lists with zero variables.
 
 The `reported` object contains only the current list's UPS ID, manufacturer,
-model and status fields, as their original arrays of strings. An absent key,
+model, serial number and status fields, as their original arrays of strings.
+`device.serial` and `ups.serial` keep their separate names. Compare those
+readings before and after an outage to check which identifiers the source
+reported. A recovered read alone cannot identify the physical UPS. An absent key,
 a listed empty string and a failed read stay distinct. Use `variable_count`
 to distinguish an empty list from one containing other variables. Read one
 capture at a time with at most one observation per source per round.

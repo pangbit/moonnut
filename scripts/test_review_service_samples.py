@@ -36,6 +36,10 @@ class ServiceReviewTest(unittest.TestCase):
         self.assertEqual((left[3]["variable_count"], left[3]["reported"]), (0, {}))
         self.assertEqual(left[4]["reported"]["ups.id"], [""])
         self.assertEqual(left[4]["reported"]["device.model"], ["Demo A", "备用"])
+        self.assertEqual(left[1]["reported"]["device.serial"], ["DEMO-01"])
+        self.assertEqual(left[1]["reported"]["ups.serial"], ["UPS-01"])
+        self.assertEqual(left[4]["reported"]["device.serial"], ["DEMO-02"])
+        self.assertEqual(left[4]["reported"]["ups.serial"], [""])
         for row in right:
             self.assertEqual(row["reported"], {"ups.id": ["rack #2"], "ups.status": ["OL"]})
 

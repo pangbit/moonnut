@@ -5,7 +5,10 @@ import json
 import sys
 
 
-REPORT_FIELDS = ("ups.id", "device.mfr", "device.model", "ups.mfr", "ups.model", "ups.status")
+REPORT_FIELDS = (
+    "ups.id", "device.mfr", "device.model", "device.serial",
+    "ups.mfr", "ups.model", "ups.serial", "ups.status",
+)
 
 
 def review_sample(number, sample, history):
