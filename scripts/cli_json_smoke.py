@@ -178,12 +178,15 @@ def check_inventory():
 
 def check_selected_inventory():
     listing = ('BEGIN LIST VAR rack\nVAR rack battery.runtime "60"\nVAR rack ups.status "OL CHRG"\n'
-               'VAR rack ups.contact ""\nEND LIST VAR rack\n')
+               'VAR rack ups.contact ""\nVAR rack input.L1-N.voltage "0230.50"\nEND LIST VAR rack\n')
     run_case(b"LIST VAR rack\n", listing,
-             ["--inventory", "rack", "ups.status", "ups.contact", "ups.status"],
-             {"ups.contact": {"values": [""], "description": "Site contact", "types": ["RW", "STRING:64"]},
+             ["--inventory", "rack", "UPS.STATUS", "ups.contact", "input.l1-n.voltage", "Ups.Status"],
+             {"input.L1-N.voltage": {"values": ["0230.50"], "description": "Phase 1", "types": ["NUMBER"]},
+              "ups.contact": {"values": [""], "description": "Site contact", "types": ["RW", "STRING:64"]},
               "ups.status": {"values": ["OL CHRG"], "description": "UPS status", "types": ["STRING:32"]}},
              followups=[
+                 (b"GET DESC rack input.L1-N.voltage\n", 'DESC rack input.L1-N.voltage "Phase 1"\n'),
+                 (b"GET TYPE rack input.L1-N.voltage\n", "TYPE rack input.L1-N.voltage NUMBER\n"),
                  (b"GET DESC rack ups.contact\n", 'DESC rack ups.contact "Site contact"\n'),
                  (b"GET TYPE rack ups.contact\n", "TYPE rack ups.contact RW STRING:64\n"),
                  (b"GET DESC rack ups.status\n", 'DESC rack ups.status "UPS status"\n'),
@@ -193,6 +196,17 @@ def check_selected_inventory():
                        success=False)
     assert missing.returncode == 1 and missing.stdout == ""
     assert missing.stderr == 'Variable "battery.voltage" was not listed for "rack".\n'
+
+
+def check_inventory_case_collisions():
+    listing = ('BEGIN LIST VAR rack\nVAR rack vendor.Label "A"\n'
+               'VAR rack vendor.label "B"\nEND LIST VAR rack\n')
+    ambiguous = run_case(b"LIST VAR rack\n", listing, ["--inventory", "rack", "VENDOR.LABEL"], success=False)
+    assert ambiguous.stderr == 'Variable "VENDOR.LABEL" is ambiguous for "rack".\n'
+    run_case(b"LIST VAR rack\n", listing, ["--inventory", "rack", "vendor.label"],
+             {"vendor.label": {"values": ["B"], "description": "Label B", "types": ["STRING:8"]}},
+             followups=[(b"GET DESC rack vendor.label\n", 'DESC rack vendor.label "Label B"\n'),
+                        (b"GET TYPE rack vendor.label\n", "TYPE rack vendor.label STRING:8\n")])
 
 
 def check_inventory_changes():
@@ -312,8 +326,9 @@ def main():
     check_scalar_errors()
     check_inventory()
     check_selected_inventory()
+    check_inventory_case_collisions()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (58 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (60 cases)")
 
 
 if __name__ == "__main__":

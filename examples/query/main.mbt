@@ -156,7 +156,39 @@ fn options_json(
 ///|
 priv suberror InventoryReadError {
   InventoryReadError(String, String, Error)
-  InventoryVariableMissing(String, String)
+  InventorySelectionError(String, String, String)
+}
+
+///|
+fn resolve_inventory_selection(
+  ups : String,
+  values : Map[String, Array[String]],
+  selected : Array[String],
+) -> Array[String] raise InventoryReadError {
+  let ascii_key = (name : String) => {
+    String::from_iter(name.iter().map(Char::to_ascii_lowercase))
+  }
+  let listed : Map[String, String?] = Map([])
+  for name in values.keys() {
+    let key = ascii_key(name)
+    // None marks a spelling shared by two distinct listed names.
+    listed[key] = if listed.contains(key) { None } else { Some(name) }
+  }
+  let resolved : Map[String, Unit] = Map([])
+  selected.sort_by(String::lexical_compare)
+  for name in selected {
+    let actual = if values.contains(name) {
+      name
+    } else {
+      match listed.get(ascii_key(name)) {
+        Some(Some(found)) => found
+        Some(None) => raise InventorySelectionError(ups, name, "is ambiguous")
+        None => raise InventorySelectionError(ups, name, "was not listed")
+      }
+    }
+    resolved[actual] = ()
+  }
+  resolved.keys().collect()
 }
 
 ///|
@@ -171,16 +203,9 @@ async fn variable_inventory(
   let names = if selected.is_empty() {
     values.keys().collect()
   } else {
-    selected
+    resolve_inventory_selection(ups, values, selected)
   }
   names.sort_by(String::lexical_compare)
-  if !selected.is_empty() {
-    for name in names {
-      guard values.contains(name) else {
-        raise InventoryVariableMissing(ups, name)
-      }
-    }
-  }
   let rows : Map[String, @json.Json] = Map([])
   for name in names {
     let description = session.get_var_description_utf8(ups, name) catch {
@@ -346,12 +371,12 @@ async fn main {
         "--inventory" if !operation_set && index + 1 < args.length() => {
           let ups = args[index + 1]
           index += 2
-          let selected : Map[String, Unit] = Map([])
+          let selected = []
           while index < args.length() && !args[index].has_prefix("--") {
-            selected[args[index]] = ()
+            selected.push(args[index])
             index += 1
           }
-          operation = Inventory(ups, selected.keys().collect())
+          operation = Inventory(ups, selected)
           operation_set = true
         }
         "--all-values-cpp" if !operation_set && index + 1 < args.length() => {
@@ -847,12 +872,10 @@ async fn main {
       }
     }
   } catch {
-    InventoryVariableMissing(ups, name) => {
+    InventorySelectionError(ups, name, reason) => {
       let device = @json.Json::string(ups).stringify()
       let variable = @json.Json::string(name).stringify()
-      @stdio.stderr.write(
-        "Variable \{variable} was not listed for \{device}.\n",
-      )
+      @stdio.stderr.write("Variable \{variable} \{reason} for \{device}.\n")
       @env.exit(1)
     }
     InventoryReadError(stage, name, error) => {

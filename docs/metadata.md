@@ -25,10 +25,14 @@ moon run --frozen --target native examples/query -- HOST PORT --tls --inventory 
 ```
 
 The example reads `LIST VAR` once and requests metadata only for the distinct
-selected names. A requested name absent from the list exits with status 1 and
+selected names. Names match without regard to ASCII case. For example,
+`input.l1-n.voltage` selects the reported key `input.L1-N.voltage`; the JSON
+and metadata requests keep the server's spelling. An exact spelling takes
+precedence if a server lists two names that differ only by case. An
+ambiguous selection or a requested name absent from the list exits with status 1 and
 empty stdout before any metadata requests. A listed empty value remains `[""]`.
 The diagnostic identifies the UPS for `LIST VAR` or the variable for `GET DESC`
-and `GET TYPE`, and includes the error code when the server supplies one. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。UPS 名后可以列出要盘点的变量。
+and `GET TYPE`, and includes the error code when the server supplies one. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。UPS 名后可以列出要盘点的变量。变量名匹配忽略 ASCII 大小写，JSON 键保留服务端清单中的拼写。
 
 ### Read metadata
 
