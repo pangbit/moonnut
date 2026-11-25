@@ -23,11 +23,14 @@ pub async fn Session::list_ups(self : Session) -> Array[Ups] {
 /// Read names and UTF-8 descriptions from one complete LIST UPS response.
 /// Rows stay in discovery order, including entries with an empty description.
 pub async fn Session::list_ups_utf8(self : Session) -> Array[Ups] {
-  self.read_ups(session => {
-    let fields = parse_line(session.raw_line())
-    check_server(fields)
-    fields
-  })
+  self.read_ups(Session::utf8_fields)
+}
+
+///|
+async fn Session::utf8_fields(self : Session) -> Array[String] {
+  let fields = parse_line(self.raw_line())
+  check_server(fields)
+  fields
 }
 
 ///|
@@ -44,7 +47,31 @@ pub async fn Session::list_vars(
   self : Session,
   ups : String,
 ) -> Array[Variable] {
-  let rows = self.query("LIST VAR " + quote_argument(ups), ["VAR", ups], true)
+  self.read_variable_rows("VAR", ups, Session::line)
+}
+
+///|
+/// Read the ordered UTF-8 names and values of one complete LIST VAR response.
+pub async fn Session::list_vars_utf8(
+  self : Session,
+  ups : String,
+) -> Array[Variable] {
+  self.read_variable_rows("VAR", ups, Session::utf8_fields)
+}
+
+///|
+async fn Session::read_variable_rows(
+  self : Session,
+  kind : String,
+  ups : String,
+  read_list_line : async (Session) -> Array[String],
+) -> Array[Variable] {
+  let rows = self.query(
+    "LIST " + kind + " " + quote_argument(ups),
+    [kind, ups],
+    true,
+    read_list_line~,
+  )
   rows.map(row => { name: row[2], value: row[3], })
 }
 
@@ -195,8 +222,7 @@ pub extend Variable with @debug.Debug::{to_repr}
 ///|
 /// Discover writable variables and their current values without modifying them.
 pub async fn Session::list_rw(self : Session, ups : String) -> Array[Variable] {
-  let rows = self.query("LIST RW " + quote_argument(ups), ["RW", ups], true)
-  rows.map(row => { name: row[2], value: row[3], })
+  self.read_variable_rows("RW", ups, Session::line)
 }
 
 ///|

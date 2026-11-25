@@ -122,7 +122,7 @@ async fn main {
         let watch = Watch::new()
         client.with_session(session => {
           for _ in 0..<polls {
-            watch.observe(session.list_vars(ups)).each(println)
+            watch.observe(session.list_vars_utf8(ups)).each(println)
           }
         })
       }

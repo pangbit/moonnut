@@ -210,6 +210,16 @@ pub async fn Client::list_vars(self : Client, ups : String) -> Array[Variable] {
 }
 
 ///|
+/// Read an ordered UTF-8 variable listing on one fresh connection.
+pub async fn Client::list_vars_utf8(
+  self : Client,
+  ups : String,
+) -> Array[Variable] {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.list_vars_utf8(ups))
+}
+
+///|
 /// Read all variables and their value arrays on one fresh connection.
 /// See Session::get_all_var_values for map and complete-list semantics.
 /// Validate the UPS argument before connecting; normal completion closes locally.

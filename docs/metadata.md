@@ -95,9 +95,10 @@ on this illustrative example alone.
 
 ### Run one rule on live and saved samples
 
-`session.list_vars(ups)` and `@moonnut.parse_upsc_snapshot(text)` both return
+`session.list_vars_utf8(ups)` and `@moonnut.parse_upsc_snapshot(text)` both return
 `Array[Variable]`. The parser keeps row order, duplicate names, empty values
-and the text after the first `: ` separator. Save stdout from one successful
+and the text after the first `: ` separator. Live reads retain UTF-8 alarm text;
+the C-compatible `list_vars(ups)` filters non-ASCII bytes. Save stdout from one successful
 `upsc UPS` invocation per file. Use the single-status helper above when only
 `ups.status` matters.
 
@@ -200,7 +201,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 
 ### 从实时采样与历史快照运行同一条规则
 
-实时的 `session.list_vars(ups)` 和离线的 `@moonnut.parse_upsc_snapshot(text)`
+实时的 `session.list_vars_utf8(ups)` 和离线的 `@moonnut.parse_upsc_snapshot(text)`
 都返回 `Array[Variable]`，保留行序、重名变量、空值及值中的冒号和空格。
 使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
 使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。

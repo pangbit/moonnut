@@ -82,6 +82,7 @@ pub async fn Client::list_rw(Self, String) -> Array[Variable]
 pub async fn Client::list_ups(Self) -> Array[Ups]
 pub async fn Client::list_ups_utf8(Self) -> Array[Ups]
 pub async fn Client::list_vars(Self, String) -> Array[Variable]
+pub async fn Client::list_vars_utf8(Self, String) -> Array[Variable]
 pub fn Client::new(String, port? : Int32, security? : Security, username? : String, password? : String, timeout_ms? : Int32, connect_timeout_ms? : Int32, read_timeout_ms? : Int32, max_line_bytes? : Int32, max_rows? : Int32, max_response_bytes? : Int32) -> Self raise NutError
 pub fn Client::set_timeout_cpp(Self, Int64) -> Unit
 pub async fn[T] Client::with_session(Self, async (Session) -> T) -> T
@@ -230,6 +231,7 @@ pub async fn Session::list_rw(Self, String) -> Array[Variable]
 pub async fn Session::list_ups(Self) -> Array[Ups]
 pub async fn Session::list_ups_utf8(Self) -> Array[Ups]
 pub async fn Session::list_vars(Self, String) -> Array[Variable]
+pub async fn Session::list_vars_utf8(Self, String) -> Array[Variable]
 pub async fn Session::login(Self, String) -> Unit
 pub async fn Session::logout(Self) -> Unit
 pub async fn Session::master(Self, String) -> Unit

@@ -86,6 +86,25 @@ async test "UTF-8 discovery returns an empty array for zero devices" {
 }
 
 ///|
+async test "UTF-8 variable listings retain ordered values for live and saved rules" {
+  let response =
+    #|BEGIN LIST VAR demo
+    #|VAR demo ups.alarm "温度偏高"
+    #|VAR demo ups.status "OL ALARM"
+    #|VAR demo device.note ""
+    #|VAR demo device.note "Étage B"
+    #|END LIST VAR demo
+  fixture(
+    response + "\n",
+    client => {
+      let saved = "ups.alarm: 温度偏高\nups.status: OL ALARM\ndevice.note: \ndevice.note: Étage B\n"
+      assert_eq(client.list_vars_utf8("demo"), parse_upsc_snapshot(saved))
+    },
+    expected="LIST VAR \"demo\"\n",
+  )
+}
+
+///|
 async test "GET VAR validates echoed identifiers" {
   fixture(
     "VAR lab ups.status \"OL CHRG\"\n",
