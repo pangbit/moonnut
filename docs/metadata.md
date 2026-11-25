@@ -134,6 +134,13 @@ NUT names both `outlet` and `outlet.0` for the total across outlets. A snapshot
 that reports both retains both names.
 A snapshot containing only ratings or percentages yields no measured power line.
 
+For individual outlets the example groups `id`, `name`, `desc` and `status`
+by the index in the NUT variable name, in first-seen outlet order. In NUT's
+ePDU listing, both `outlet.2.id` and `outlet.4.id` are `2`; each keeps its own
+description and state. The example prints the reported state even when the
+meter reads zero watts. `outlet.count` and whole-device `outlet.0` rows
+do not add individual outlets.
+
 Load readings keep the device's spelling and source, for example
 `ups.load=023.4 %` and `input.L2.load=0.00 %`. A device can report
 more than 100 percent. An ePDU may expose the same sensor as both
@@ -346,6 +353,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
+单个插座的 ID、名称、描述和供电状态按变量名中的插座编号分组。两个插座可以报告相同 ID，零瓦也可能是开启状态。
 负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。
 `input.voltage` 与 `input.frequency` 分别显示设备的输入电压（V）和频率（Hz），保留原始小数位。
 清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。

@@ -57,11 +57,15 @@ def main():
         status_output = subprocess.check_output(
             ["moon", "run", "--frozen", "--target", "native", ".", "--", "--snapshot", "-"],
             cwd=work / "status", text=True, timeout=60,
-            input="ups.status: OL\nups.test.result: 更换电池: B\nups.test.date: 07/17/12\n",
+            input=("ups.status: OL\nups.test.result: 更换电池: B\nups.test.date: 07/17/12\n"
+                   "outlet.4.status: off\noutlet.2.id: 2\noutlet.4.id: 2\noutlet.2.desc: 机柜: A\n"
+                   "outlet.2.status: on\noutlet.count: 4.00\noutlet.0.status: on\n"),
         )
         readings = [line for line in status_output.splitlines()
-                    if line.startswith(("low_battery=", "ups.test."))]
-        if readings != ["low_battery=false", "ups.test.result=更换电池: B", "ups.test.date=07/17/12"]:
+                    if line.startswith(("low_battery=", "ups.test.", "outlet."))]
+        if readings != ["low_battery=false", "ups.test.result=更换电池: B", "ups.test.date=07/17/12",
+                        "outlet.4.id=2", "outlet.4.status=off", "outlet.2.id=2",
+                        "outlet.2.desc=机柜: A", "outlet.2.status=on"]:
             raise SystemExit(f"Unexpected packaged status readings: {readings!r}")
         if args.check_query:
             def run_query(*args, input_text=None):

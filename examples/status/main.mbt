@@ -78,6 +78,20 @@ fn print_snapshot_readings(
       println(row.name + "=" + row.value + " " + unit)
     }
   }
+  for outlet in @moonnut.outlet_snapshots(rows) {
+    let prefix = "outlet." + outlet.index + "."
+    for
+      (field, value) in [
+        ("id", outlet.id),
+        ("name", outlet.name),
+        ("desc", outlet.description),
+        ("status", outlet.status),
+      ] {
+      if value is Some(text) {
+        println(prefix + field + "=" + text)
+      }
+    }
+  }
 }
 
 ///|
