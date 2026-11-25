@@ -10,6 +10,8 @@ pub fn decode_upsc_snapshot(BytesView) -> String raise NutError
 
 pub fn format_battery_runtime(String) -> String?
 
+pub fn outlet_snapshots(Array[Variable]) -> Array[OutletSnapshot]
+
 pub fn parse_line(String) -> Array[String] raise NutError
 
 pub fn parse_upsc_snapshot(String) -> Array[Variable] raise NutError
@@ -216,6 +218,18 @@ pub struct ListReader {
   // private fields
 }
 pub async fn ListReader::next(Self) -> Array[String]?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutletSnapshot {
+  index : String
+  id : String?
+  name : String?
+  description : String?
+  status : String?
+}
+pub fn OutletSnapshot::equal(Self, Self) -> Bool
+pub fn OutletSnapshot::not_equal(Self, Self) -> Bool
+pub fn OutletSnapshot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PowerReading {

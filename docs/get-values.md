@@ -123,6 +123,14 @@ For example, `ups.load: 023.4` yields `Some(23.4)`. A reported value above
 its original precision. `ups.load.high` is a configuration threshold.
 The overload indication is the `OVER` token in `ups.status`.
 
+Pass the rows from `session.list_vars_utf8(ups)` or
+`parse_upsc_snapshot(text)` to `outlet_snapshots(rows)` for an ordered list
+of individual outlets. Each entry has its variable index and optional
+`id`, `name`, `description` and `status` strings. NUT's ePDU fixture reports
+ID `2` for both `outlet.2` and `outlet.4`; their entries remain separate.
+Only a reported identity or status row creates an entry. A missing or repeated
+field gives `None`; an explicit empty value gives `Some("")`.
+
 For a power meter, call `row.power_reading()` on the same live or saved variable
 rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent
 power. NUT's ePDU sample reports both `outlet.4.realpower: 28.00` and

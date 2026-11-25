@@ -1,4 +1,50 @@
 ///|
+test "outlet snapshots use the variable index even when device ids match" {
+  let rows = @moonnut.parse_upsc_snapshot(
+    "outlet.4.status: off\noutlet.2.id: 2\noutlet.4.id: 2\noutlet.2.name: 机柜: A\noutlet.4.desc: \noutlet.2.status: on\noutlet.7.desc: Spare\n",
+  )
+  assert_eq(@moonnut.outlet_snapshots(rows), [
+    {
+      index: "4",
+      id: Some("2"),
+      name: None,
+      description: Some(""),
+      status: Some("off"),
+    },
+    {
+      index: "2",
+      id: Some("2"),
+      name: Some("机柜: A"),
+      description: None,
+      status: Some("on"),
+    },
+    {
+      index: "7",
+      id: None,
+      name: None,
+      description: Some("Spare"),
+      status: None,
+    },
+  ])
+}
+
+///|
+test "outlet snapshots omit ambiguous fields and never infer state from a rating" {
+  let rows = @moonnut.parse_upsc_snapshot(
+    "outlet.count: 4.00\noutlet.status: on\noutlet.0.status: on\noutlet.1.realpower: 0.00\noutlet.04.id: 02\noutlet.04.status: on\noutlet.04.status: off\noutlet.04.status: on\noutlet.04.protect.status: protected\n",
+  )
+  assert_eq(@moonnut.outlet_snapshots(rows), [
+    {
+      index: "04",
+      id: Some("02"),
+      name: None,
+      description: None,
+      status: None,
+    },
+  ])
+}
+
+///|
 test "load percentages retain the reported UPS or ePDU input source" {
   for
     (name, raw, expected) in [
