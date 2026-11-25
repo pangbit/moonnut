@@ -52,6 +52,8 @@ fn print_snapshot_readings(
         _ => row.value + " %"
       }
       println(row.name + "=" + value)
+    } else if row.load_percent() is Some(_) {
+      println(row.name + "=" + row.value + " %")
     } else if row.input_line_reading() is Some(reading) {
       let unit = match reading {
         Volts(_) => "V"

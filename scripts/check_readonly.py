@@ -113,14 +113,18 @@ def main():
          "input.bypass.frequency: 050.00\ninput.bypass.L1-N.voltage.nominal: 230\n",
          ["input.L3-L1.voltage=405.4 V", "input.bypass.L1-L2.voltage=398.3 V", "input.bypass.frequency=050.00 Hz"]),
         ("input.voltage.nominal: 240\ninput.frequency.low: 47\n", []),
+        ("ups.load: 105.00\ninput.load: 025\ninput.L2.load: 0.00\nups.load.high: 90\n",
+         ["ups.load=105.00 %", "input.load=025 %", "input.L2.load=0.00 %"]),
+        ("ups.load: 25\nups.load: 28\ninput.L3.load: 021\n", ["input.L3.load=021 %"]),
+        ("ups.load.high: 90\nups.power: 500\nups.power.nominal: 1000\n", []),
         ("input.source.preferred: 01\ninput.transfer.low: 91\n", []),
         ("input.source: 01\ninput.source: 02\ninput.transfer.reason: \n", []),
     ):
         output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
                                          input="ups.status: OL\n" + rows)
-        observed = [line for line in output.splitlines() if line.startswith(("input.", "ups.test."))]
+        observed = [line for line in output.splitlines() if line.startswith(("input.", "ups.test.", "ups.load"))]
         if observed != wanted:
-            raise SystemExit(f"Incorrect reported input or self-test detail: {observed!r}")
+            raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")
     for flags, reports, charging in (
         ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
         ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),

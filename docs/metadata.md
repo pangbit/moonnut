@@ -113,6 +113,12 @@ NUT names both `outlet` and `outlet.0` for the total across outlets. A snapshot
 that reports both retains both names.
 A snapshot containing only ratings or percentages yields no measured power line.
 
+Load readings keep the device's spelling and source, for example
+`ups.load=023.4 %` and `input.L2.load=0.00 %`. A device can report
+more than 100 percent. An ePDU may expose the same sensor as both
+`input.load` and `input.L1.load`; read each by name. The example uses only
+reported load variables. The overload indication is the `OVER` status token.
+
 A snapshot with `input.voltage: 0230.50` and `input.frequency: 050.00`
 displays `input.voltage=0230.50 V` and `input.frequency=050.00 Hz`.
 Line-to-line and line-to-neutral voltages retain the phase pair and feed, for
@@ -311,6 +317,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
+负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。
 `input.voltage` 与 `input.frequency` 分别显示设备的输入电压（V）和频率（Hz），保留原始小数位。
 清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。
 
