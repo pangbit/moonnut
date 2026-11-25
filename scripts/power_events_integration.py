@@ -167,6 +167,12 @@ if __name__ == "__main__":
     binary = parser.parse_args().binary.resolve(strict=True)
     check_alarm_events(binary, FRAMES, EXPECTED)
     check_alarm_events(binary, [
+        ("OL", None), ("OB OVER ALARM", "High load"), ("OB OVER ALARM", "High load"),
+        ("OL", None), ("OL ALARM OVER", "Check load"), ("OL", None),
+        ("OL OVER ALARM", "New event"), ("OL OVER ALARM", "Check cable"),
+    ], "ONBATT\nOVER\nALARM High load\nNOTALARM\nNOTOVER\nONLINE\nALARM Check load\n"
+       "OVER\nNOTALARM\nNOTOVER\nOVER\nALARM New event\nALARM Check cable\n")
+    check_alarm_events(binary, [
         ("OL", None), ("OL ALARM", None), ("OL ALARM", ""), ("OL ALARM", ""),
         ("OL ALARM", "Input: low"), ("OL ALARM", None), ("OL ALARM", "Input: low"),
         ("OL ALARM", ""), ("OL", None),

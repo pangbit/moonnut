@@ -1,25 +1,13 @@
 ///|
 priv struct Watch {
   mut on_battery : Bool?
-  mut low : Bool
-  mut on_bypass : Bool
-  mut regulation : Array[String]
-  mut overloaded : Bool
-  mut alarm : Bool
+  mut previous_flags : Array[String]
   mut alarm_text : String
 }
 
 ///|
 fn Watch::new() -> Watch {
-  {
-    on_battery: None,
-    low: false,
-    on_bypass: false,
-    regulation: [],
-    overloaded: false,
-    alarm: false,
-    alarm_text: "",
-  }
+  { on_battery: None, previous_flags: [], alarm_text: "", }
 }
 
 ///|
@@ -46,69 +34,53 @@ fn Watch::observe(
   guard status is Some(raw) && !raw.trim().is_empty() else {
     fail("missing or empty ups.status")
   }
-  let events = []
-  let bypass = @moonnut.str_contains_token(raw, "BYPASS")
-  if self.on_bypass && !bypass {
-    events.push("NOTBYPASS")
-  }
-  let alarm = @moonnut.str_contains_token(raw, "ALARM")
-  if self.alarm && !alarm {
-    events.push("NOTALARM")
-    self.alarm_text = ""
-  }
-  let regulation : Array[String] = []
-  for word in raw.split(" ") {
-    if word is ("TRIM" | "BOOST") {
-      let flag = word.to_owned()
-      if !regulation.contains(flag) {
-        regulation.push(flag)
+  let flags : Array[String] = []
+  for token in raw.split(" ") {
+    if token
+      is ("OL" | "OB" | "LB" | "ALARM" | "OVER" | "BYPASS" | "TRIM" | "BOOST") {
+      let flag = token.to_owned()
+      if !flags.contains(flag) {
+        flags.push(flag)
       }
     }
   }
-  for flag in ["TRIM", "BOOST"] {
-    if self.regulation.contains(flag) && !regulation.contains(flag) {
+  let events = []
+  // NUT clears missing states before processing the newly reported words.
+  for flag in ["BYPASS", "ALARM", "OVER", "TRIM", "BOOST"] {
+    if self.previous_flags.contains(flag) && !flags.contains(flag) {
       events.push("NOT" + flag)
     }
   }
-  let online = @moonnut.str_contains_token(raw, "OL")
-  let battery = @moonnut.str_contains_token(raw, "OB")
-  if online != battery {
-    if battery && self.on_battery != Some(true) {
-      events.push("ONBATT")
-    } else if online && self.on_battery == Some(true) {
-      events.push("ONLINE")
-    }
-    self.on_battery = Some(battery)
+  if !flags.contains("ALARM") {
+    self.alarm_text = ""
   }
-  let low = @moonnut.str_contains_token(raw, "LB")
-  if low && !self.low {
-    events.push("LOWBATT")
-  }
-  self.low = low
-  if bypass && !self.on_bypass {
-    events.push("BYPASS")
-  }
-  self.on_bypass = bypass
-  if alarm {
-    if !self.alarm || (alarm_text is Some(text) && self.alarm_text != text) {
-      events.push("ALARM " + alarm_text.unwrap_or("n/a"))
-    }
-    if alarm_text is Some(text) {
-      self.alarm_text = text
-    }
-  }
-  self.alarm = alarm
-  let overloaded = @moonnut.str_contains_token(raw, "OVER")
-  if self.overloaded != overloaded {
-    events.push(if overloaded { "OVER" } else { "NOTOVER" })
-    self.overloaded = overloaded
-  }
-  for flag in regulation {
-    if !self.regulation.contains(flag) {
-      events.push(flag)
+  let unambiguous_power = flags.contains("OL") != flags.contains("OB")
+  for flag in flags {
+    let entered = !self.previous_flags.contains(flag)
+    match flag {
+      "OL" | "OB" if unambiguous_power => {
+        let battery = flag == "OB"
+        if battery && self.on_battery != Some(true) {
+          events.push("ONBATT")
+        } else if !battery && self.on_battery == Some(true) {
+          events.push("ONLINE")
+        }
+        self.on_battery = Some(battery)
+      }
+      "ALARM" => {
+        if entered || (alarm_text is Some(text) && self.alarm_text != text) {
+          events.push("ALARM " + alarm_text.unwrap_or("n/a"))
+        }
+        if alarm_text is Some(text) {
+          self.alarm_text = text
+        }
+      }
+      "LB" if entered => events.push("LOWBATT")
+      "BYPASS" | "OVER" | "TRIM" | "BOOST" if entered => events.push(flag)
+      _ => ()
     }
   }
-  self.regulation = regulation
+  self.previous_flags = flags
   events
 }
 

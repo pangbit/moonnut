@@ -289,6 +289,11 @@ flags `OL`, `OB`, `LB`, `BYPASS`, `OVER`, `ALARM`, `TRIM` and `BOOST`. An explic
 `OVER` event. The first subsequent valid status without that token produces
 one `NOTOVER`. A load percentage crossing its threshold does not emit an event.
 
+When several changes share a sample, cleared states appear first. For example,
+returning from `OB OVER ALARM` to `OL` emits `NOTALARM`, `NOTOVER`, then
+`ONLINE`. New events follow the device's status word order: `OL OVER ALARM`
+announces overload before the alarm detail.
+
 A device reporting `OL BYPASS` emits `BYPASS` once. Its next valid status
 without that flag emits `NOTBYPASS`. Repeated statuses and unavailable samples
 leave the last reported mode in place. A bypass input voltage alone says
@@ -432,6 +437,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 `--snapshot FILE battery.voltage` 只打印该变量的原值，加 `--json` 返回单个 `{name,value}`。变量名忽略 ASCII 大小写。缺失或重名时以 1 退出，标准输出为空；已记录的空值输出一个空行。
 状态示例和通知回放也支持 UTF-8 和带 BOM 的 UTF-16，各次采样可使用不同编码。使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
 实时 `--live` 遇到 `DATA-STALE` 或 `DRIVER-NOT-CONNECTED` 会在 stderr 记录采样序号和错误码，同一连接继续读取。下一次有效读数与上一次有效读数比较；只要有缺数，最终退出码为 1。
+同一帧先报告已清除的状态，再按设备给出的状态词顺序报告新变化。例如 `OB OVER ALARM` 恢复为 `OL` 时依次输出 `NOTALARM`、`NOTOVER`、`ONLINE`。
 首次观察到 `BYPASS` 时输出一次 `BYPASS`，下一份有效状态清除该标记时输出一次 `NOTBYPASS`。旁路输入电压独立于这一状态。
 `BOOST` 和 `TRIM` 分别表示升压和降压。由升压直接转为降压时依次输出 `NOTBOOST`、`TRIM`；重复采样保持静默。
 `OVER` 标记出现时输出一次 `OVER`，下一份有效状态清除此标记时输出一次 `NOTOVER`。
