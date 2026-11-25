@@ -15,9 +15,9 @@ prints one JSON object keyed by variable name. Each entry has the ordered
 `values` array, its `description` and the `types` flags. Inventory values use
 `get_all_var_values_utf8`, which decodes NUT escapes while preserving UTF-8
 text, empty strings and numeric spelling. On one connection the
-example reads `LIST VAR`, then `GET DESC` and `GET TYPE` for each name. A failed
-metadata read exits with status 1, names the variable and stage on stderr and
-leaves stdout empty. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。
+example reads `LIST VAR`, then `GET DESC` and `GET TYPE` for each name. A failed list or metadata read exits with status 1 and leaves stdout empty.
+The diagnostic identifies the UPS for `LIST VAR` or the variable for `GET DESC`
+and `GET TYPE`, and includes the error code when the server supplies one. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。
 
 ### Read metadata
 

@@ -150,10 +150,15 @@ def check_inventory():
 
 
 def check_inventory_changes():
+    for code in ("DATA-STALE", "UNKNOWN-UPS"):
+        result = run_case(b"LIST VAR rack\n", f"ERR {code}\n", ["--inventory", "rack"], success=False)
+        assert result.returncode == 1 and result.stdout == ""
+        assert result.stderr == f'Inventory failed at LIST VAR for "rack": server error ({code})\n'
     listing = ('BEGIN LIST VAR rack\nVAR rack battery.runtime "00120"\n'
                'VAR rack ups.id "fixture"\nVAR rack vendor.note ""\nEND LIST VAR rack\n')
     for stage, reply, reason in [
         ("GET TYPE", "ERR VAR-NOT-SUPPORTED\n", "variable no longer supported (VAR-NOT-SUPPORTED)"),
+        ("GET DESC", "ERR DATA-STALE\n", "server error (DATA-STALE)"),
         ("GET TYPE", "", "server disconnected"),
         ("GET DESC", "", "server disconnected"),
     ]:
@@ -248,7 +253,7 @@ def main():
     check_device_snapshots()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (39 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (42 cases)")
 
 
 if __name__ == "__main__":

@@ -146,7 +146,9 @@ async fn variable_inventory(
   session : @moonnut.Session,
   ups : String,
 ) -> @json.Json {
-  let values = session.get_all_var_values_utf8(ups)
+  let values = session.get_all_var_values_utf8(ups) catch {
+    error => raise InventoryReadError("LIST VAR", ups, error)
+  }
   let names = values.keys().collect()
   names.sort_by(String::lexical_compare)
   let rows : Map[String, @json.Json] = Map([])
@@ -715,13 +717,15 @@ async fn main {
       let reason = match error {
         @moonnut.NutError::Server("VAR-NOT-SUPPORTED") =>
           "variable no longer supported (VAR-NOT-SUPPORTED)"
+        @moonnut.NutError::Server(code) => "server error (" + code + ")"
         @moonnut.NutError::UnexpectedEof
         | @moonnut.NutError::ConnectionClosed => "server disconnected"
+        _ if stage == "LIST VAR" => "variable list unavailable"
         _ => "metadata read failed"
       }
-      let variable = @json.Json::string(name).stringify()
+      let subject = @json.Json::string(name).stringify()
       @stdio.stderr.write(
-        "Inventory failed at \{stage} for \{variable}: \{reason}\n",
+        "Inventory failed at \{stage} for \{subject}: \{reason}\n",
       )
       @env.exit(1)
     }
