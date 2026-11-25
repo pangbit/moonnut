@@ -516,6 +516,16 @@ pub async fn Client::list_rw(self : Client, ups : String) -> Array[Variable] {
 }
 
 ///|
+/// Read current UTF-8 values for writable variables on a fresh connection.
+pub async fn Client::list_rw_utf8(
+  self : Client,
+  ups : String,
+) -> Array[Variable] {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.list_rw_utf8(ups))
+}
+
+///|
 pub async fn Client::list_enum(
   self : Client,
   ups : String,

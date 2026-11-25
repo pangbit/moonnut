@@ -29,6 +29,7 @@ priv enum Operation {
   VarDescription(String, String)
   VarType(String, String)
   Writable(String)
+  WritableUtf8(String)
   EnumValues(String, String)
   Ranges(String, String)
   Commands(String)
@@ -38,7 +39,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --enum UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -275,8 +276,12 @@ async fn main {
           operation_set = true
           index += 3
         }
-        "--rw" if !operation_set && index + 1 < args.length() => {
-          operation = Writable(args[index + 1])
+        "--rw" | "--rw-utf8" if !operation_set && index + 1 < args.length() => {
+          operation = if args[index] == "--rw-utf8" {
+            WritableUtf8(args[index + 1])
+          } else {
+            Writable(args[index + 1])
+          }
           operation_set = true
           index += 2
         }
@@ -434,9 +439,10 @@ async fn main {
           }
         }
       }
-      Vars(ups) | Writable(ups) => {
+      Vars(ups) | Writable(ups) | WritableUtf8(ups) => {
         let variables = match operation {
           Writable(_) => client.list_rw(ups)
+          WritableUtf8(_) => client.list_rw_utf8(ups)
           _ => client.list_vars(ups)
         }
         if json_output {

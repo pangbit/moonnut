@@ -48,6 +48,13 @@ def run_case(command, response, args, expected=None, *, success=True, followups=
     return result
 
 
+def check_rw_utf8():
+    response = ('BEGIN LIST RW demo\nRW demo ups.id "机房 A"\n'
+                'RW demo device.note ""\nEND LIST RW demo\n')
+    run_case(b'LIST RW "demo"\n', response, ["--rw-utf8", "demo"],
+             [{"name": "ups.id", "value": "机房 A"}, {"name": "device.note", "value": ""}])
+
+
 def check_inventory():
     run_case(
         b"LIST VAR rack\n",
@@ -150,9 +157,10 @@ def main():
                                           "CLIENT rack 192.0.2.7\nEND LIST CLIENT rack\n"),
                  (b"LIST CLIENT desk\n", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk\n"),
              ])
+    check_rw_utf8()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (25 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (26 cases)")
 
 
 if __name__ == "__main__":

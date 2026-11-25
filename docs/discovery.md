@@ -11,6 +11,7 @@ commands. There is no `SET VAR`, `INSTCMD` or arbitrary-command API.
 | Client method | Request | Result |
 | --- | --- | --- |
 | `list_rw(ups)` | `LIST RW` | `Array[Variable]`: variable name and current string value |
+| `list_rw_utf8(ups)` | `LIST RW` | Ordered names and current values, preserving UTF-8 text |
 | `list_enum(ups, name)` | `LIST ENUM` | Allowed string values in server order |
 | `list_range(ups, name)` | `LIST RANGE` | `Array[VariableRange]`: string `min` and `max` for every interval |
 | `list_commands(ups)` | `LIST CMD` | Command names in server order, without executing them |
@@ -51,7 +52,8 @@ Illustrative range result, not a real UPS reading:
 {"ups":"demo","name":"input.transfer.low","ranges":[{"min":"90","max":"100"},{"min":"102","max":"105"}]}
 ```
 
-`--rw` emits an array of `{name,value}` objects; `--enum` emits
+Use `--rw-utf8 demo --json` to retain localized values such as `机房 A`.
+It uses the same single read as the C-compatible `--rw`. Both emit an array of `{name,value}` objects; `--enum` emits
 `{ups,name,values}`; `--commands` emits an array of names; `--cmd-desc` emits
 `{ups,command,description}`. Check for a zero exit status before parsing stdout.
 Use the documented read-only `upsrw -l` and `upscmd -l` modes for comparison,
@@ -63,6 +65,7 @@ never `upsrw -s` or an `upscmd` command argument.
 命令不代表获得写入/执行授权。本库不提供 `SET VAR`、`INSTCMD` 或任意命令接口。
 
 - `list_rw(ups)` 返回变量名及当前字符串值。
+- `list_rw_utf8(ups)` 保留 UTF-8 当前值。命令行用 `--rw-utf8 demo --json` 进行同一次只读查询。
 - `list_enum(ups, name)` 按服务端顺序返回候选字符串，不标注当前选中项。
 - `list_range(ups, name)` 返回全部 `VariableRange`，每项含字符串 `min`、`max`。
 - `list_commands(ups)` 只列出命令名称，不执行命令。

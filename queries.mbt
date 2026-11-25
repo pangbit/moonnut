@@ -226,6 +226,15 @@ pub async fn Session::list_rw(self : Session, ups : String) -> Array[Variable] {
 }
 
 ///|
+/// Read the ordered UTF-8 names and current values from one LIST RW response.
+pub async fn Session::list_rw_utf8(
+  self : Session,
+  ups : String,
+) -> Array[Variable] {
+  self.read_variable_rows("RW", ups, Session::utf8_fields)
+}
+
+///|
 /// Allowed values in server order. Read the current value separately with get_var.
 pub async fn Session::list_enum(
   self : Session,
