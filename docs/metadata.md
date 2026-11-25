@@ -106,6 +106,12 @@ listing order, including indexed probes such as `ambient.2.temperature=018.125 �
 Each reading keeps its original variable name and precision. A repeated name,
 non-numeric reading or threshold row adds no temperature line.
 
+Relative humidity appears in percent RH under the reported probe name, for
+example `ambient.2.humidity=041.50 %RH`. If the device lists both
+`ambient.humidity` and `ambient.0.humidity` for its default probe, both names
+are preserved. A repeated or unreadable row for one probe leaves the others
+available. Limits and historical extrema supply no current reading.
+
 Measured power keeps its reported source, raw value and unit. For example, a
 single outlet can report `outlet.4.realpower=28.00 W` and `outlet.4.power=46.00 VA`.
 UPS totals, outlet totals and phase readings appear separately in listing order.
@@ -317,6 +323,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
+快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
 负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。
