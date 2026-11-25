@@ -136,19 +136,28 @@ def main():
                 "" if detail is None else f"ups.alarm: {detail}\n"), encoding="utf-8")
             args.extend((ups, str(sample)))
         args.extend(("rack", files[-1]))
+        bypass = app / "bypass.txt"
+        bypass.write_text("ups.status: OL BYPASS\n", encoding="utf-8")
+        for ups, sample in (("a", bypass), ("b", bypass), ("a", bypass),
+                            ("b", files[-1]), ("a", files[-1])):
+            args.extend((ups, str(sample)))
         named = subprocess.check_output(
             ["moon", "run", "--frozen", "--target", "native", ".", "--", *args],
             cwd=app, text=True, timeout=60,
         )
-        alarms = [json.loads(line) for line in named.splitlines()]
-        if alarms != [
+        events = [json.loads(line) for line in named.splitlines()]
+        if events != [
             {"ups": "missing", "event": "ALARM n/a"},
             {"ups": "literal", "event": "ALARM n/a", "ups.alarm": "n/a"},
             {"ups": "empty", "event": "ALARM ", "ups.alarm": ""},
             {"ups": "rack", "event": "ALARM 告警: [A]  ", "ups.alarm": "告警: [A]  "},
             {"ups": "rack", "event": "NOTALARM"},
+            {"ups": "a", "event": "BYPASS"},
+            {"ups": "b", "event": "BYPASS"},
+            {"ups": "b", "event": "NOTBYPASS"},
+            {"ups": "a", "event": "NOTBYPASS"},
         ]:
-            raise SystemExit(f"Unexpected named alarm details: {alarms!r}")
+            raise SystemExit(f"Unexpected named power events: {events!r}")
         print(result.stdout, end="")
 
 
