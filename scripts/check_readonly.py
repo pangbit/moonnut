@@ -28,6 +28,8 @@ def main():
     run("moon", "test", "--frozen", *native, "snapshot_test.mbt")
     for pattern in ("PyNUT scalar maps*", "optional sensor reads*"):
         run("moon", "test", "--frozen", *native, "client_wbtest.mbt", "--filter", pattern)
+    run("moon", "test", "--frozen", *native, "cpp_members_test.mbt", "--filter",
+        "C++ child equality uses parent handle identity*")
     run("moon", "test", "--frozen", *native, "session_wbtest.mbt", "--filter", "device snapshots *")
     run("moon", "test", "--frozen", *native, "examples/sample_services")
     binaries = target / "native/debug/build"

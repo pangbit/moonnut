@@ -140,9 +140,12 @@ pub async fn CppDevice::get_var_names(Self) -> Array[String]
 pub async fn CppDevice::get_var_values(Self, String) -> Array[String]
 pub async fn CppDevice::get_variable(Self, String) -> CppVariable
 pub async fn CppDevice::get_variables(Self) -> Array[CppVariable]
+pub fn CppDevice::hash(Self) -> Int32
+pub fn CppDevice::hash_combine(Self, Hasher) -> Unit
 pub fn CppDevice::is_ok(Self) -> Bool
 pub fn CppDevice::not_equal(Self, Self) -> Bool
 pub impl Eq for CppDevice
+pub impl Hash for CppDevice
 
 pub struct CppVariable {
   // private fields
@@ -152,9 +155,12 @@ pub async fn CppVariable::get_description(Self) -> String
 pub fn CppVariable::get_device(Self) -> CppDevice?
 pub fn CppVariable::get_name(Self) -> String
 pub async fn CppVariable::get_value(Self) -> Array[String]
+pub fn CppVariable::hash(Self) -> Int32
+pub fn CppVariable::hash_combine(Self, Hasher) -> Unit
 pub fn CppVariable::is_ok(Self) -> Bool
 pub fn CppVariable::not_equal(Self, Self) -> Bool
 pub impl Eq for CppVariable
+pub impl Hash for CppVariable
 
 pub struct DefaultConnectTimeout {
   // private fields

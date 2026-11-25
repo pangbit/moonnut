@@ -100,6 +100,15 @@ pub impl Eq for CppDevice with fn equal(self, other) {
 pub extend CppDevice with Eq::{equal, not_equal}
 
 ///|
+/// The device name is immutable even when the bound session reconnects.
+pub impl Hash for CppDevice with fn hash_combine(self, hasher) {
+  hasher.combine_string(self.name)
+}
+
+///|
+pub extend CppDevice with Hash::{hash, hash_combine}
+
+///|
 fn CppDevice::require_session(self : CppDevice) -> Session raise NutError {
   match self.session {
     Some(session) if !self.name.is_empty() => session

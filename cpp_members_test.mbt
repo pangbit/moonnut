@@ -152,8 +152,19 @@ async test "C++ child equality uses parent handle identity, not equal device val
       assert_true(a == b)
       let same_device = a
       let variable = a.get_variable("x")
-      assert_true(variable == same_device.get_variable("x"))
-      assert_false(variable == b.get_variable("x"))
+      let same_variable = same_device.get_variable("x")
+      let other = b.get_variable("x")
+      assert_true(variable == same_variable)
+      assert_false(variable == other)
+      let devices : Map[@moonnut.CppDevice, String] = Map([])
+      devices[a] = "rack"
+      assert_eq(devices.get(b), Some("rack"))
+      let readings : Map[@moonnut.CppVariable, String] = Map([])
+      readings[variable] = "OL"
+      readings[other] = "OB"
+      assert_eq(readings.length(), 2)
+      assert_eq(readings.get(same_variable), Some("OL"))
+      assert_eq(readings.get(other), Some("OB"))
       let command = a.get_command("x")
       assert_true(command == same_device.get_command("x"))
       assert_false(command == b.get_command("x"))

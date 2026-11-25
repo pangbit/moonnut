@@ -148,6 +148,15 @@ pub impl Eq for CppVariable with fn equal(self, other) {
 pub extend CppVariable with Eq::{equal, not_equal}
 
 ///|
+pub impl Hash for CppVariable with fn hash_combine(self, hasher) {
+  hasher.combine(self.device)
+  hasher.combine_string(self.name)
+}
+
+///|
+pub extend CppVariable with Hash::{hash, hash_combine}
+
+///|
 fn cpp_same_parent(a : CppDevice?, b : CppDevice?) -> Bool {
   match (a, b) {
     (Some(a), Some(b)) => physical_equal(a.identity, b.identity)

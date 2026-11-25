@@ -51,6 +51,17 @@ A private per-handle reference retains this distinction; aliases share it.
 Missing empty children compare equal. Collections retain one parent's UTF-8
 byte name-set order, including empty names; no cross-parent Compare API is added.
 
+A MoonBit `Map` can use a `CppDevice` or `CppVariable` directly as a key.
+For example, a poller can keep a `Map[CppVariable, String]` of previous readings
+and look up the value before calling `variable.get_value()` again. Keep the
+parent device handle when rediscovering its variables. MoonBit map lookups use
+the handle equality above. NUT 2.8.4 ordered C++ maps compare handle names, so
+a C++ poller that tracks the same variable name on multiple UPSes should keep
+a separate variable map per device.
+
+轮询时可用设备或变量句柄作 MoonBit `Map` 的键。同一父句柄再次查到的变量可以取回上次读数；
+不同父句柄下的同名变量可分别保存。
+
 Validity means parent binding plus a nonempty child name. It does not inspect
 the Session or server availability, so valid children remain valid after close;
 reads then use the closed Session. MoonBit retains the parent and Session,
