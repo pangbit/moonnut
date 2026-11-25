@@ -101,6 +101,11 @@ saved row. `battery.charge` gives `ReportedPercent(value)`, and
 separate threshold variants. Use `row.value` for the original numeric spelling
 and the `LB` token in `ups.status` for the device's low-battery indication.
 
+For the two aggregate AC input measurements in the default NUT log, call
+`row.input_line_reading()`. `input.voltage` yields `Volts(value)` and
+`input.frequency` yields `Hertz(value)`. Ratings, thresholds and unavailable
+values yield `None`. `row.value` retains the device’s decimal spelling.
+
 For a power meter, call `row.power_reading()` on the same live or saved variable
 rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent
 power. NUT's ePDU sample reports both `outlet.4.realpower: 28.00` and

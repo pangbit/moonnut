@@ -203,6 +203,15 @@ pub fn HostEndpoint::equal(Self, Self) -> Bool
 pub fn HostEndpoint::not_equal(Self, Self) -> Bool
 pub fn HostEndpoint::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum InputLineReading {
+  Volts(Double)
+  Hertz(Double)
+}
+pub fn InputLineReading::equal(Self, Self) -> Bool
+pub fn InputLineReading::not_equal(Self, Self) -> Bool
+pub fn InputLineReading::to_repr(Self) -> @debug.Repr
+
 pub struct ListReader {
   // private fields
 }
@@ -372,6 +381,7 @@ pub(all) struct Variable {
 }
 pub fn Variable::battery_charge_reading(Self) -> BatteryChargeReading?
 pub fn Variable::equal(Self, Self) -> Bool
+pub fn Variable::input_line_reading(Self) -> InputLineReading?
 pub fn Variable::not_equal(Self, Self) -> Bool
 pub fn Variable::power_reading(Self) -> PowerReading?
 pub fn Variable::temperature_celsius(Self) -> Double?

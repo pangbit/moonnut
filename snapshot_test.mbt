@@ -1,4 +1,28 @@
 ///|
+test "input line readings keep measured voltage and frequency distinct" {
+  for
+    (name, raw, expected) in [
+      (
+        "input.voltage",
+        "0230.50",
+        Some(@moonnut.InputLineReading::Volts(230.5)),
+      ),
+      ("input.frequency", "050.00", Some(Hertz(50.0))),
+      ("input.voltage", "0.00", Some(Volts(0.0))),
+      ("input.voltage.nominal", "240", None),
+      ("input.voltage.minimum", "200", None),
+      ("input.frequency.low", "47", None),
+      ("output.frequency", "50", None),
+      ("input.frequency", "unavailable", None),
+      ("input.voltage", "NaN", None),
+    ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.input_line_reading(), expected)
+    assert_eq(row.value, raw)
+  }
+}
+
+///|
 test "battery charge keeps measured percentages, opaque estimates and thresholds distinct" {
   for
     (name, raw, expected) in [

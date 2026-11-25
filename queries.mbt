@@ -39,6 +39,30 @@ fn Variable::finite_number(self : Variable) -> Double? {
 }
 
 ///|
+/// Aggregate input voltage or line frequency measured by the UPS.
+#derive(Eq, @debug.Debug)
+pub(all) enum InputLineReading {
+  Volts(Double)
+  Hertz(Double)
+}
+
+///|
+pub extend InputLineReading with Eq::{equal, not_equal}
+
+///|
+pub extend InputLineReading with @debug.Debug::{to_repr}
+
+///|
+/// Read the current input.voltage or input.frequency from a live or saved row.
+pub fn Variable::input_line_reading(self : Variable) -> InputLineReading? {
+  match self.name {
+    "input.voltage" => self.finite_number().map(value => Volts(value))
+    "input.frequency" => self.finite_number().map(value => Hertz(value))
+    _ => None
+  }
+}
+
+///|
 /// Battery charge as reported by a NUT variable. Threshold variants are
 /// configuration percentages; Approximation keeps the device's opaque text.
 #derive(Eq, @debug.Debug)
