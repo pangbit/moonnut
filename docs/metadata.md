@@ -189,7 +189,11 @@ moon run --target native . -- --snapshots online.txt battery.txt battery.txt onl
 Expected output, one event per line, is `ONBATT`, `LOWBATT`, `ONLINE`.
 To take the same number of samples from a running read-only fixture, use
 `moon run --target native . -- --live HOST:PORT UPS 4` with its host, port
-and UPS name. This takes four successive listings on one connection.
+and UPS name. This requests four successive listings on one connection.
+If upsd reports `DATA-STALE` or `DRIVER-NOT-CONNECTED`, the example writes the
+sample number and error code to stderr and continues with the next requested
+listing. The next valid reading is compared with the last valid reading. Any
+skipped sample makes the final exit status 1, even after recovery.
 
 ### Replay interleaved snapshots from several UPSes
 
@@ -266,6 +270,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
 `--snapshot FILE battery.voltage` 只打印该变量的原值，加 `--json` 返回单个 `{name,value}`。变量名忽略 ASCII 大小写。缺失或重名时以 1 退出，标准输出为空；已记录的空值输出一个空行。
 状态示例和通知回放也支持 UTF-8 和带 BOM 的 UTF-16，各次采样可使用不同编码。使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
+实时 `--live` 遇到 `DATA-STALE` 或 `DRIVER-NOT-CONNECTED` 会在 stderr 记录采样序号和错误码，同一连接继续读取。下一次有效读数与上一次有效读数比较；只要有缺数，最终退出码为 1。
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
 当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
 每台设备独立去重。两台设备先后转为电池供电时，会分别输出带设备名的 `ONBATT`。

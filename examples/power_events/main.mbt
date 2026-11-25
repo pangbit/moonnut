@@ -121,11 +121,27 @@ async fn main {
         let endpoint = @moonnut.split_addr(address)
         let client = @moonnut.Client::new(endpoint.host, port=endpoint.port)
         let watch = Watch::new()
-        client.with_session(session => {
-          for _ in 0..<polls {
-            watch.observe(session.list_vars_utf8(ups)).each(println)
+        let complete = client.with_session(session => {
+          let mut complete = true
+          for index in 0..<polls {
+            let rows = session.list_vars_utf8(ups) catch {
+              @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
+                code == "DRIVER-NOT-CONNECTED" => {
+                @stdio.stderr.write(
+                  "Sample \{index + 1} of \{polls}: \{code}\n",
+                )
+                complete = false
+                continue
+              }
+              error => raise error
+            }
+            watch.observe(rows).each(println)
           }
+          complete
         })
+        if !complete {
+          @env.exit(1)
+        }
       }
       _ => {
         @stdio.stderr.write(

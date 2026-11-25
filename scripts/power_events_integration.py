@@ -20,7 +20,7 @@ EXPECTED = "ALARM 温度偏高\nALARM 输入异常\nNOTALARM\n"
 
 
 def check(binary):
-    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+    with tempfile.TemporaryDirectory() as tmp:
         files = []
         listings = []
         for index, (status, alarm) in enumerate(FRAMES, 1):
@@ -40,6 +40,15 @@ def check(binary):
                                text=True, timeout=6, check=True)
         assert (saved.stdout, saved.stderr) == (EXPECTED, ""), (saved.stdout, saved.stderr)
 
+        assert run_live(binary, listings) == (0, saved.stdout, "")
+        with_gaps = [*listings[:2], "ERR DATA-STALE\n", listings[2],
+                     "ERR DRIVER-NOT-CONNECTED\n", *listings[3:]]
+        assert run_live(binary, with_gaps) == (
+            1, saved.stdout, "Sample 3 of 7: DATA-STALE\nSample 5 of 7: DRIVER-NOT-CONNECTED\n")
+
+
+def run_live(binary, listings):
+    with ExitStack() as stack:
         listener = bind_endpoint(stack)
         listener.listen(1)
         address = f"127.0.0.1:{listener.getsockname()[1]}"
@@ -56,7 +65,7 @@ def check(binary):
                 conn.sendall(listing.encode("utf-8"))
             assert stream.read(1) == b"", "unexpected request after last sample"
             out, err = process.communicate(timeout=6)
-            assert (process.returncode, out, err) == (0, saved.stdout, ""), (out, err)
+            return process.returncode, out, err
         finally:
             if process.poll() is None:
                 process.kill()
@@ -68,3 +77,4 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path, help="path to the native power_events executable")
     check(parser.parse_args().binary.resolve(strict=True))
     print("Passed: live and saved readings produced the same three alarm events in five samples.")
+    print("Passed: two unavailable samples were reported and later events used the same session.")
