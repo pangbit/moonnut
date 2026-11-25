@@ -12,7 +12,7 @@ priv enum Operation {
   Vars(String)
   VarsUtf8(String)
   Inventory(String)
-  AllVarValues(String)
+  AllVarValues(String, Bool)
   CppAllVarValues(String)
   DeviceSnapshots(Array[String])
   MultiUpsValues(Array[String])
@@ -52,7 +52,7 @@ fn usage() -> Unit {
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
   )
   println(
-    "--all-values UPS reads a variable-to-values map; --get-values UPS VARIABLE reads one variable; --get-reply TYPE ARG... reads the full token reply and must be the final option. Put --json before --get-reply.",
+    "--all-values UPS or --all-values-utf8 UPS reads a variable-to-values map; --get-values UPS VARIABLE reads one variable; --get-reply TYPE ARG... reads the full token reply and must be the final option. Put --json before --get-reply.",
   )
   println(
     "--multi-values [UPS...] reads a pipelined device map. --device-snapshots [UPS...] reads ordered per-device outcomes. Both consume all remaining arguments.",
@@ -264,8 +264,12 @@ async fn main {
           operation_set = true
           index += 2
         }
-        "--all-values" if !operation_set && index + 1 < args.length() => {
-          operation = AllVarValues(args[index + 1])
+        "--all-values" | "--all-values-utf8" if !operation_set &&
+          index + 1 < args.length() => {
+          operation = AllVarValues(
+            args[index + 1],
+            args[index] == "--all-values-utf8",
+          )
           operation_set = true
           index += 2
         }
@@ -476,8 +480,23 @@ async fn main {
         // A nested object preserves the complete value arrays in either mode.
         println(@json.to_json(values).stringify())
       }
-      AllVarValues(ups) => {
-        let values = client.get_all_var_values(ups)
+      AllVarValues(ups, utf8) => {
+        let values = if utf8 {
+          client.get_all_var_values_utf8(ups) catch {
+            error => {
+              let reason = match error {
+                @moonnut.NutError::Server(code) => " (" + code + ")"
+                _ => ""
+              }
+              @stdio.stderr.write(
+                "Could not read variable values" + reason + ".\n",
+              )
+              @env.exit(1)
+            }
+          }
+        } else {
+          client.get_all_var_values(ups)
+        }
         if json_output {
           println(@json.to_json(values).stringify())
         } else {

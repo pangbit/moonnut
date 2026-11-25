@@ -250,13 +250,21 @@ def main():
               {"name": "battery.voltage", "value": "001.50"}, {"name": "ups.contact", "value": ""}])
     run_case(b'LIST VAR "demo"\n', 'BEGIN LIST VAR demo\nEND LIST VAR demo\n',
              ["--vars-utf8", "demo"], [])
+    run_case(b"LIST VAR demo\n",
+             'BEGIN LIST VAR demo\nVAR demo ups.id "old"\n'
+             r'VAR demo ups.id "机房 \#2" "" "001.50"' + '\nEND LIST VAR demo\n',
+             ["--all-values-utf8", "demo"], {"ups.id": ["机房 #2", "", "001.50"]})
+    result = run_case(b"LIST VAR demo\n", "ERR DATA-STALE\n",
+                      ["--all-values-utf8", "demo"], success=False)
+    assert result.returncode == 1 and result.stdout == ""
+    assert result.stderr == "Could not read variable values (DATA-STALE).\n"
     check_rw_utf8()
     check_enum_utf8()
     check_variable_options()
     check_device_snapshots()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (43 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (45 cases)")
 
 
 if __name__ == "__main__":

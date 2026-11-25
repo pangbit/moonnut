@@ -29,10 +29,13 @@ let values = client.get_all_var_values("demo")
 // values.get("ups.status") == Some(["OL CHRG", "", "OL"]), for example.
 ```
 
-The read-only query example provides `--all-values UPS`:
+For UTF-8 device labels, `--all-values-utf8 UPS` reads the complete value map
+with one `LIST VAR`. It decodes NUT escapes and preserves empty strings and
+numeric spelling. A failed read exits with status 1 and leaves stdout empty.
+The `--all-values UPS` option uses the C-compatible parser.
 
 ```sh
-moon run examples/query --target native -- ups.example.invalid 3493 --tls --json --all-values demo
+moon run examples/query --target native -- ups.example.invalid 3493 --tls --json --all-values-utf8 demo
 ```
 
 JSON is the variable-to-array object. Text prints each name and its JSON array;
@@ -47,4 +50,5 @@ verification. No default/TLS equivalence is inferred from the plaintext tests.
 新增 `Client`/`Session::get_all_var_values(ups)`，一次 `LIST VAR` 返回一个 UPS
 的全部变量多值映射。变量名区分大小写，重复名称由最后一行覆盖；值数组保留顺序、
 空串、重复与数字文本。只有名称的行对应空数组，空表对应空映射，缺变量名则报协议错误。
+CLI 的 `--all-values-utf8 UPS --json` 可用一次请求读取包含中文和转义字符的完整映射。
 只有完整读取后才返回映射，中途出错不会返回半成品；复用既有会话、错误和清理路径。
