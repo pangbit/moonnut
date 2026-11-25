@@ -182,6 +182,9 @@ def main():
     encoded = description.replace("\\", "\\\\").replace('"', '\\"').replace("#", "\\#")
     run_case(b"LIST UPS\n", f'BEGIN LIST UPS\nUPS demo "{encoded}"\nEND LIST UPS\n', [],
              [{"name": "demo", "description": expected_description}])
+    run_case(b"LIST UPS\n", f'BEGIN LIST UPS\nUPS rack-z "{encoded}"\nUPS bench-a ""\nEND LIST UPS\n',
+             ["--ups-utf8"], [{"name": "rack-z", "description": description},
+                              {"name": "bench-a", "description": ""}])
     run_case(b'LIST VAR "demo"\n',
              'BEGIN LIST VAR demo\nVAR demo ups.status "OL CHRG"\nVAR demo battery.charge "100"\nEND LIST VAR demo\n',
              ["--vars", "demo"], [{"name": "ups.status", "value": "OL CHRG"},
@@ -253,7 +256,7 @@ def main():
     check_device_snapshots()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (42 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (43 cases)")
 
 
 if __name__ == "__main__":

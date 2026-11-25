@@ -1,6 +1,7 @@
 ///|
 priv enum Operation {
   Ups
+  UpsUtf8
   NumLogins(String)
   Clients(String)
   AllClients
@@ -45,7 +46,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --ups-utf8 | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -282,6 +283,11 @@ async fn main {
           operation = MultiUpsValues(args[index + 1:].to_owned())
           operation_set = true
           index = args.length()
+        }
+        "--ups-utf8" if !operation_set => {
+          operation = UpsUtf8
+          operation_set = true
+          index += 1
         }
         "--ups-names" | "--ups-names-cpp" if !operation_set => {
           operation = if args[index] == "--ups-names" {
@@ -532,8 +538,12 @@ async fn main {
           println(value)
         }
       }
-      Ups => {
-        let devices = client.list_ups()
+      Ups | UpsUtf8 => {
+        let devices = if operation is UpsUtf8 {
+          client.list_ups_utf8()
+        } else {
+          client.list_ups()
+        }
         if json_output {
           let value = @json.Json::array(
             devices.map(ups => {
