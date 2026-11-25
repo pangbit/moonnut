@@ -45,7 +45,7 @@ priv enum Operation {
 
 ///|
 fn usage() -> Unit {
-  println("Usage: query --snapshot FILE [--json]")
+  println("Usage: query --snapshot FILE|- [--json]")
   println(
     "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --ups-utf8 | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
@@ -190,10 +190,16 @@ async fn main {
   let args = @env.args()
   if args.length() > 1 && args[1] == "--snapshot" {
     guard args.length() == 3 || (args.length() == 4 && args[3] == "--json") else {
-      @stdio.stderr.write("Usage: query --snapshot FILE [--json]\n")
+      @stdio.stderr.write("Usage: query --snapshot FILE|- [--json]\n")
       @env.exit(2)
     }
-    let text = @fs.read_file(args[2]).text() catch {
+    let text = try {
+      if args[2] == "-" {
+        @stdio.stdin.read_all().text()
+      } else {
+        @fs.read_file(args[2]).text()
+      }
+    } catch {
       _ => {
         @stdio.stderr.write("Could not read the upsc snapshot.\n")
         @env.exit(1)

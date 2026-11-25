@@ -53,10 +53,10 @@ def main():
         subprocess.run(["moon", "work", "init", "sdk", *examples],
                        cwd=work, stdout=sys.stderr, check=True)
         if args.check_query:
-            def run_query(*args):
+            def run_query(*args, input_text=None):
                 return subprocess.check_output(
                     ["moon", "run", "--frozen", "--target", "native", ".", "--", *args],
-                    cwd=work / "query", text=True, timeout=60,
+                    cwd=work / "query", text=True, timeout=60, input=input_text,
                     env={k: v for k, v in os.environ.items() if not k.startswith("MOONNUT_")},
                 )
 
@@ -69,6 +69,9 @@ def main():
             if rows != [{"name": "ups.id", "value": "机房: B"}, {"name": "ups.id", "value": ""},
                         {"name": "battery.voltage", "value": "001.50"}]:
                 raise SystemExit(f"Unexpected rows from the saved listing: {rows!r}")
+            piped = run_query("--snapshot", "-", "--json", input_text=saved.read_bytes().decode())
+            if json.loads(piped) != rows:
+                raise SystemExit(f"Standard input and file produced different rows: {piped!r}")
 
         app = work / "power_events"
         frames = (

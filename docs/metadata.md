@@ -114,6 +114,9 @@ Read the same ordered rows from a saved file, without a server address:
 moon run --frozen --target native examples/query -- --snapshot samples/ups.txt --json
 ```
 
+Use `--snapshot -` to read standard input through EOF, for example
+`moon run --frozen --target native examples/query -- --snapshot - --json < samples/ups.txt`.
+Use `./-` for a file named `-` in the current directory.
 An empty listing produces `[]`. A read or parse failure exits with status 1
 and leaves stdout empty. Omit `--json` for tab-separated output.
 
@@ -218,7 +221,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 
 实时的 `session.list_vars_utf8(ups)` 和离线的 `@moonnut.parse_upsc_snapshot(text)`
 都返回 `Array[Variable]`，保留行序、重名变量、空值及值中的冒号和空格。
-查询示例的 `--snapshot FILE --json` 可直接把本地快照转换为相同的有序变量列表。
+查询示例的 `--snapshot FILE --json` 可直接把本地快照转换为相同的有序变量列表。`--snapshot -` 从标准输入读取到 EOF。
 使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
 支持带起始字节顺序标记（BOM）的 UTF-8 文件。使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
