@@ -43,6 +43,19 @@ class ServiceReviewTest(unittest.TestCase):
         for row in right:
             self.assertEqual(row["reported"], {"ups.id": ["rack #2"], "ups.status": ["OL"]})
 
+    def test_single_service_discovery(self):
+        rows = review(ROOT / "samples/device-discovery.jsonl")
+        self.assertEqual([(r["round"], r["ups"], r["availability"]) for r in rows], [
+            (1, "rack-a", "first_readable"), (1, "rack-b", "first_readable"),
+            (2, "rack-a", "readable"), (2, "rack-b", "readable"), (2, "rack-c", "first_readable"),
+            (3, "rack-a", "unavailable"), (3, "rack-b", "readable"), (3, "rack-c", "readable"),
+            (4, "rack-b", "readable"),
+        ])
+        self.assertTrue(all("host" not in r and "port" not in r for r in rows))
+        self.assertEqual((rows[5]["error"], rows[5]["last_readable_round"]), ("UNKNOWN-UPS", 2))
+        self.assertEqual(rows[4]["reported"]["ups.status"], ["OB"])
+        self.assertEqual(rows[-1]["reported"]["ups.id"], ["rack-b #1"])
+
     def test_stream_in_arrival_order(self):
         lines = []
         for line in CAPTURE.read_text(encoding="utf-8").splitlines():

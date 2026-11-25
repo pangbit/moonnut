@@ -1,0 +1,9 @@
+{"round":1,"ups":"rack-a","values":{"ups.status":["OL"],"battery.charge":["95"],"ups.id":["rack-a #1"]}}
+{"round":1,"ups":"rack-b","values":{"ups.status":["OL"],"battery.charge":["81"],"ups.id":["rack-b #1"]}}
+{"round":2,"ups":"rack-a","values":{"ups.status":["OL"],"battery.charge":["96"],"ups.id":["rack-a #1"]}}
+{"round":2,"ups":"rack-b","values":{"ups.status":["OL"],"battery.charge":["82"],"ups.id":["rack-b #1"]}}
+{"round":2,"ups":"rack-c","values":{"ups.status":["OB"],"battery.charge":["1"],"ups.id":["rack-c #1"]}}
+{"round":3,"ups":"rack-a","error":"UNKNOWN-UPS"}
+{"round":3,"ups":"rack-b","values":{"ups.status":["OL"],"battery.charge":["83"],"ups.id":["rack-b #1"]}}
+{"round":3,"ups":"rack-c","values":{"ups.status":["OB"],"battery.charge":["0"],"ups.id":["rack-c #1"]}}
+{"round":4,"ups":"rack-b","values":{"ups.status":["OL"],"battery.charge":["84"],"ups.id":["rack-b #1"]}}

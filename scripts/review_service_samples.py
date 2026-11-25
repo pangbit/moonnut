@@ -1,4 +1,4 @@
-"""Show per-UPS read availability and reported identity from a sample_services JSONL capture."""
+"""Review a sample_devices or sample_services JSONL capture for per-UPS read availability and identity."""
 
 import argparse
 import json
@@ -11,12 +11,21 @@ REPORT_FIELDS = (
 )
 
 
-def review_sample(number, sample, history):
+def review_sample(number, sample, history, *, device_record):
     if not isinstance(sample, dict):
         raise ValueError("expected a sample object")
     host, port, ups = (sample.get(key) for key in ("host", "port", "ups"))
-    if not isinstance(host, str) or type(port) is not int or not isinstance(ups, str):
-        raise ValueError("expected host, port and ups")
+    if not isinstance(ups, str):
+        raise ValueError("expected a UPS name")
+    row = {"round": number}
+    if device_record:
+        if "host" in sample or "port" in sample:
+            raise ValueError("sample_devices rows do not carry an endpoint")
+    else:
+        if not isinstance(host, str) or type(port) is not int:
+            raise ValueError("expected host and port for a service sample")
+        row.update(host=host, port=port)
+    row["ups"] = ups
     source = (host, port, ups)
     last_seen, last_readable = history.get(source, (0, None))
     if number <= last_seen:
@@ -24,7 +33,6 @@ def review_sample(number, sample, history):
     if ("error" in sample) == ("values" in sample):
         raise ValueError("expected exactly one of error and values")
 
-    row = {"round": number, "host": host, "port": port, "ups": ups}
     if "error" in sample:
         if not isinstance(sample["error"], str):
             raise ValueError("expected a sample error string")
@@ -63,13 +71,17 @@ def main():
                 record = json.loads(line)
                 if not isinstance(record, dict) or type(record.get("round")) is not int:
                     raise ValueError("expected a record with an integer round")
-                if ("sample" in record) == ("samples" in record):
+                device_record = "sample" not in record and "samples" not in record
+                if device_record:
+                    samples = [record]
+                elif "sample" in record and "samples" in record:
                     raise ValueError("expected either sample or samples")
-                samples = [record["sample"]] if "sample" in record else record["samples"]
+                else:
+                    samples = [record["sample"]] if "sample" in record else record["samples"]
                 if not isinstance(samples, list) or not samples:
                     raise ValueError("expected a nonempty sample list")
                 for sample in samples:
-                    row = review_sample(record["round"], sample, history)
+                    row = review_sample(record["round"], sample, history, device_record=device_record)
                     print(json.dumps(row, ensure_ascii=False))
             except ValueError as error:
                 sys.exit(f"{stream.name}, line {line_number}: {error}")

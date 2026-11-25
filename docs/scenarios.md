@@ -81,6 +81,18 @@ python3 scripts/sample_devices_integration.py _build/native/debug/build/examples
 python3 scripts/sample_devices_integration.py --refresh _build/native/debug/build/examples/sample_devices/sample_devices.exe
 ```
 
+To review a saved `sample_devices` run, pass its JSONL output directly to the
+offline reviewer. Try the supplied four-round discovery capture:
+
+```sh
+python3 scripts/review_service_samples.py samples/device-discovery.jsonl
+```
+
+The report follows each UPS by name within this capture. `rack-c` first
+appears in round 2. In round 4 only `rack-b` was sampled, so only `rack-b`
+has a report row. The records omit host and port. Review each single-service
+capture separately to keep its device names scoped to that service.
+
 单连接采样示例逐台输出读数或错误；`--refresh` 每轮刷新设备列表。
 
 ## Read the same UPS name on two services
