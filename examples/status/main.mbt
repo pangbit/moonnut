@@ -42,6 +42,12 @@ fn print_snapshot_readings(
       is ("battery.charger.status" | "input.source" | "input.transfer.reason") &&
       !row.value.is_empty() {
       println(row.name + "=" + row.value)
+    } else if row.battery_charge_reading() is Some(charge) {
+      let value = match charge {
+        Approximation(text) => text
+        _ => row.value + " %"
+      }
+      println(row.name + "=" + value)
     } else if row.temperature_celsius() is Some(_) {
       println(row.name + "=" + row.value + " °C")
     } else if row.power_reading() is Some(reading) {

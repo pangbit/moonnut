@@ -14,6 +14,29 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+def check_battery_charge(status):
+    cases = (
+        ("OB", [("battery.charge", "019.50"), ("battery.charge.approx", "<85"),
+                ("battery.charge.low", "020"), ("battery.charge.warning", "050"),
+                ("battery.charge.restart", "30")],
+         ["battery.charge=019.50 %", "battery.charge.approx=<85", "battery.charge.low=020 %",
+          "battery.charge.warning=050 %", "battery.charge.restart=30 %"]),
+        ("OB", [("battery.charge.approx", "> 75%")], ["battery.charge.approx=> 75%"]),
+        ("OL", [("battery.charge.low", "20")], ["battery.charge.low=20 %"]),
+        ("OB LB", [("battery.charge", "090.0")], ["battery.charge=090.0 %"]),
+        ("OB", [("battery.charge", "1"), ("battery.charge", "2"),
+                ("battery.charge.approx", ""), ("battery.charge.warning", "unknown")], []),
+    )
+    for flags, rows, expected in cases:
+        listing = f"ups.status: {flags}\n" + "".join(f"{key}: {value}\n" for key, value in rows)
+        output = subprocess.check_output([status, "--snapshot", "-"], input=listing,
+                                         text=True, timeout=5).splitlines()
+        reported = [s for s in output if s.startswith(("battery.charge=", "battery.charge."))]
+        low = [s for s in output if s.startswith("low_battery=")]
+        if reported != expected or low != ["low_battery=" + str("LB" in flags.split()).lower()]:
+            raise SystemExit(f"Incorrect battery charge or LB status: {reported!r}, {low!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-dir", type=Path, default=ROOT / "_build",
@@ -34,6 +57,7 @@ def main():
     run("moon", "test", "--frozen", *native, "examples/sample_services")
     binaries = target / "native/debug/build"
     status = binaries / "examples/status/status.exe"
+    check_battery_charge(status)
     expected = subprocess.check_output([status, "OL CHRG"], timeout=5)
     from_pipe = subprocess.check_output(
         [status, "--snapshot", "-"], input=b"ups.id: demo\nups.status: OL CHRG\n", timeout=5)
