@@ -43,6 +43,7 @@ fn print_snapshot_readings(
     } else if (
         row.name
         is ("battery.charger.status"
+        | "battery.status"
         | "battery.date"
         | "battery.date.maintenance"
         | "battery.mfr.date"

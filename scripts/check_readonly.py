@@ -129,6 +129,10 @@ def main():
         ("battery.packs: 1\nbattery.packs: 2\nbattery.packs.external: 02\n",
          ["battery.packs.external=02"]),
         ("battery.packs.bad: 1\n", ["battery.packs.bad=1"]),
+        ("battery.status: 检查: A\nbattery.charge: 21\n", ["battery.status=检查: A"]),
+        ("battery.status: 94%\nbattery.charger.status: resting\n", ["battery.status=94%"]),
+        ("battery.status: ok\nbattery.status: service\n", []),
+        ("battery.status: \n", []),
         ("input.frequency: 050.00\ninput.voltage: 0230.50\n",
          ["input.frequency=050.00 Hz", "input.voltage=0230.50 V"]),
         ("input.voltage: 230\ninput.voltage: 231\ninput.frequency: 60.00\n", ["input.frequency=60.00 Hz"]),
@@ -150,7 +154,8 @@ def main():
     ):
         output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
                                          input="ups.status: OL\n" + rows)
-        prefixes = ("input.", "output.", "ups.test.", "ups.load", "battery.date", "battery.mfr.date", "battery.packs")
+        prefixes = ("input.", "output.", "ups.test.", "ups.load", "battery.date", "battery.mfr.date",
+                    "battery.packs", "battery.status=")
         observed = [line for line in output.splitlines() if line.startswith(prefixes)]
         if observed != wanted:
             raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")
