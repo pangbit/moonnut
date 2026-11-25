@@ -62,6 +62,21 @@ def main():
     if displayed != ["battery.temperature=-02.50 °C", "ambient.2.temperature=018.125 °C",
                      "ups.temperature=042.70 °C", "ambient.temperature=0.00 °C"]:
         raise SystemExit(f"Incorrect temperature sources, precision or order: {displayed!r}")
+    for flags, reports, charging in (
+        ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
+        ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),
+        ("OL", ["vendor-mode"], "unknown"), ("OL CHRG", [""], "unknown"),
+        ("OL", ["charging", "resting"], "unknown"),
+    ):
+        sample = f"ups.status: {flags}\n" + "".join(f"battery.charger.status: {v}\n" for v in reports)
+        output = subprocess.check_output([status, "--snapshot", "-"], input=sample,
+                                         text=True, timeout=5).splitlines()
+        actual = [s for s in output if s.startswith(("charging=", "battery.charger.status="))]
+        wanted = [f"charging={charging}"]
+        if len(reports) == 1 and reports[0]:
+            wanted.append(f"battery.charger.status={reports[0]}")
+        if actual != wanted:
+            raise SystemExit(f"Incorrect charger state for {sample!r}: {actual!r}")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (

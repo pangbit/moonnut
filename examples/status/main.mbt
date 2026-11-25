@@ -10,19 +10,36 @@ fn status_flags(value : String) -> Array[String] {
 }
 
 ///|
-fn print_snapshot_readings(rows : Array[@moonnut.Variable]) -> Unit {
-  let counts : Map[String, Int32] = {}
+fn print_snapshot_readings(
+  rows : Array[@moonnut.Variable],
+  charging_flag : Bool,
+) -> Unit {
+  // None marks a repeated variable name.
+  let readings : Map[String, String?] = {}
   for row in rows {
-    counts[row.name] = counts.get(row.name).unwrap_or(0) + 1
+    readings[row.name] = if readings.contains(row.name) {
+      None
+    } else {
+      Some(row.value)
+    }
   }
+  let charging = match readings.get("battery.charger.status") {
+    None => charging_flag.to_string()
+    Some(Some("charging")) => "true"
+    Some(Some("discharging" | "floating" | "resting")) => "false"
+    _ => "unknown"
+  }
+  println("charging=" + charging)
   for row in rows {
-    if counts[row.name] != 1 {
+    if readings[row.name] is None {
       continue
     }
     if row.name == "battery.runtime" {
       if @moonnut.format_battery_runtime(row.value) is Some(duration) {
         println("battery_runtime=" + duration)
       }
+    } else if row.name == "battery.charger.status" && !row.value.is_empty() {
+      println("battery.charger.status=" + row.value)
     } else if row.temperature_celsius() is Some(_) {
       println(row.name + "=" + row.value + " °C")
     }
@@ -69,8 +86,7 @@ async fn main {
   println("online=" + flags.contains("OL").to_string())
   println("on_battery=" + flags.contains("OB").to_string())
   println("low_battery=" + flags.contains("LB").to_string())
-  println("charging=" + flags.contains("CHRG").to_string())
-  print_snapshot_readings(rows)
+  print_snapshot_readings(rows, flags.contains("CHRG"))
   println(
     "Illustration only: empty, unknown or stale status is not proof of healthy power.",
   )

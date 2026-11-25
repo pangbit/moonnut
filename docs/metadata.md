@@ -106,6 +106,12 @@ listing order, including indexed probes such as `ambient.2.temperature=018.125 Â
 Each reading keeps its original variable name and precision. A repeated name,
 non-numeric reading or threshold row adds no temperature line.
 
+A snapshot with `battery.charger.status` uses that reported state for `charging`.
+`charging` yields `true`, while `discharging`, `floating` and `resting` yield
+`false`. A single nonempty value is also printed under its original name.
+An unfamiliar, empty or repeated charger value yields `charging=unknown`.
+If the variable is absent, the example uses the historical `CHRG` flag.
+
 MoonBit monitoring rules can pass the saved text to
 `@moonnut.status_from_upsc_snapshot(text)`, the same pure function used by the
 example. It returns `None` for a missing or repeated row and `Some("")` for an
