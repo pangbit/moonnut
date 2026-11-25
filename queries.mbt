@@ -86,6 +86,34 @@ pub fn Variable::input_line_reading(self : Variable) -> InputLineReading? {
 }
 
 ///|
+/// A battery pack voltage in volts, reported as a measurement or a rating.
+#derive(Eq, @debug.Debug)
+pub(all) enum BatteryVoltageReading {
+  MeasuredVolts(Double)
+  NominalVolts(Double)
+}
+
+///|
+pub extend BatteryVoltageReading with Eq::{equal, not_equal}
+
+///|
+pub extend BatteryVoltageReading with @debug.Debug::{to_repr}
+
+///|
+/// Read the measured or nominal pack voltage, independently of any cell
+/// extrema and configured thresholds.
+pub fn Variable::battery_voltage_reading(
+  self : Variable,
+) -> BatteryVoltageReading? {
+  match self.name {
+    "battery.voltage" => self.finite_number().map(value => MeasuredVolts(value))
+    "battery.voltage.nominal" =>
+      self.finite_number().map(value => NominalVolts(value))
+    _ => None
+  }
+}
+
+///|
 /// Battery charge as reported by a NUT variable. Threshold variants are
 /// configuration percentages; Approximation keeps the device's opaque text.
 #derive(Eq, @debug.Debug)

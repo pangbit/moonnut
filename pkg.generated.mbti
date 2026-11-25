@@ -57,6 +57,15 @@ pub fn BatteryChargeReading::equal(Self, Self) -> Bool
 pub fn BatteryChargeReading::not_equal(Self, Self) -> Bool
 pub fn BatteryChargeReading::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum BatteryVoltageReading {
+  MeasuredVolts(Double)
+  NominalVolts(Double)
+}
+pub fn BatteryVoltageReading::equal(Self, Self) -> Bool
+pub fn BatteryVoltageReading::not_equal(Self, Self) -> Bool
+pub fn BatteryVoltageReading::to_repr(Self) -> @debug.Repr
+
 pub struct Client {
   // private fields
 }
@@ -394,6 +403,7 @@ pub(all) struct Variable {
   value : String
 }
 pub fn Variable::battery_charge_reading(Self) -> BatteryChargeReading?
+pub fn Variable::battery_voltage_reading(Self) -> BatteryVoltageReading?
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::input_line_reading(Self) -> InputLineReading?
 pub fn Variable::is_ambient_field(Self, StringView) -> Bool

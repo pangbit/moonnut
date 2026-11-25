@@ -105,6 +105,30 @@ test "input line readings keep measured voltage and frequency distinct" {
 }
 
 ///|
+test "battery pack voltage distinguishes measurements from ratings" {
+  for
+    (name, raw, expected) in [
+      (
+        "battery.voltage",
+        "24.84",
+        Some(@moonnut.BatteryVoltageReading::MeasuredVolts(24.84)),
+      ),
+      ("battery.voltage", "0.00", Some(MeasuredVolts(0.0))),
+      ("battery.voltage.nominal", "024", Some(NominalVolts(24.0))),
+      ("battery.voltage.cell.min", "3.41", None),
+      ("battery.voltage.cell.max", "3.44", None),
+      ("battery.voltage.low", "21.52", None),
+      ("battery.voltage.high", "26.9", None),
+      ("input.voltage", "230.0", None),
+      ("battery.voltage", "unknown", None),
+      ("battery.voltage.nominal", "NaN", None),
+    ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.battery_voltage_reading(), expected)
+  }
+}
+
+///|
 test "battery charge keeps measured percentages, opaque estimates and thresholds distinct" {
   for
     (name, raw, expected) in [

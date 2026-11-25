@@ -100,6 +100,12 @@ and `ambient.N.humidity`. For example, `ambient.2.humidity: 041.50` yields
 and original precision. Limits, historical minima and maxima, and status text
 yield `None`.
 
+Use `row.battery_voltage_reading()` on a live or saved variable to read battery
+pack voltage. For example, `battery.voltage: 24.84` yields `MeasuredVolts(24.84)`
+and `battery.voltage.nominal: 024` yields `NominalVolts(24.0)`. Keep `row.value`
+to reproduce the reported precision or leading zeroes. Cell extrema and pack
+thresholds yield `None`.
+
 To read battery charge, match `row.battery_charge_reading()` on a live or
 saved row. `battery.charge` gives `ReportedPercent(value)`, and
 `battery.charge.approx` gives `Approximation(text)`, preserving values such as
