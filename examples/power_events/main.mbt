@@ -2,13 +2,20 @@
 priv struct Watch {
   mut on_battery : Bool?
   mut low : Bool
+  mut overloaded : Bool
   mut alarm : Bool
   mut alarm_text : String?
 }
 
 ///|
 fn Watch::new() -> Watch {
-  { on_battery: None, low: false, alarm: false, alarm_text: None, }
+  {
+    on_battery: None,
+    low: false,
+    overloaded: false,
+    alarm: false,
+    alarm_text: None,
+  }
 }
 
 ///|
@@ -65,6 +72,11 @@ fn Watch::observe(
     }
   }
   self.alarm = alarm
+  let overloaded = @moonnut.str_contains_token(raw, "OVER")
+  if self.overloaded != overloaded {
+    events.push(if overloaded { "OVER" } else { "NOTOVER" })
+    self.overloaded = overloaded
+  }
   events
 }
 

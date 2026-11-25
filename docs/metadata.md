@@ -212,10 +212,12 @@ An empty listing produces `[]`. A read or parse failure exits with status 1
 and leaves stdout empty. Omit `--json` for tab-separated output.
 
 The [power events example](../examples/power_events/main.mbt) prints changes
-in line power, low battery and alarm text. For example,
+in line power, low battery, overload and alarm text. For example,
 changing `ups.alarm` during a continuing `ALARM` produces a new message.
 It uses one evaluator for both inputs. These example rules cover the uppercase
-flags `OL`, `OB`, `LB` and `ALARM`.
+flags `OL`, `OB`, `LB`, `OVER` and `ALARM`. An explicit `OVER` produces one
+`OVER` event. The first subsequent valid status without that token produces
+one `NOTOVER`. A load percentage crossing its threshold does not emit an event.
 
 To use the current candidate ZIP in an independent native application, put the
 ZIP in an empty directory and run the following there.
@@ -334,6 +336,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 `--snapshot FILE battery.voltage` 只打印该变量的原值，加 `--json` 返回单个 `{name,value}`。变量名忽略 ASCII 大小写。缺失或重名时以 1 退出，标准输出为空；已记录的空值输出一个空行。
 状态示例和通知回放也支持 UTF-8 和带 BOM 的 UTF-16，各次采样可使用不同编码。使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
 实时 `--live` 遇到 `DATA-STALE` 或 `DRIVER-NOT-CONNECTED` 会在 stderr 记录采样序号和错误码，同一连接继续读取。下一次有效读数与上一次有效读数比较；只要有缺数，最终退出码为 1。
+`OVER` 标记出现时输出一次 `OVER`，下一份有效状态清除此标记时输出一次 `NOTOVER`。
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
 当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
 每台设备独立去重。两台设备先后转为电池供电时，会分别输出带设备名的 `ONBATT`。

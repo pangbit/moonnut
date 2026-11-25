@@ -48,6 +48,19 @@ def check(binary):
             1, saved.stdout, "Sample 3 of 7: DATA-STALE\nSample 5 of 7: DRIVER-NOT-CONNECTED\n")
 
 
+def check_overload(binary):
+    def sample(status):
+        return ("BEGIN LIST VAR demo\n"
+                f'VAR demo ups.status "{status}"\n'
+                'VAR demo ups.load "105.00"\n'
+                'VAR demo ups.load.high "90"\n'
+                "END LIST VAR demo\n")
+
+    normal, active = sample("OL"), sample("OL OVER")
+    frames = [normal, active, "ERR DATA-STALE\n", active, normal, normal]
+    assert run_live(binary, frames) == (1, "OVER\nNOTOVER\n", "Sample 3 of 6: DATA-STALE\n")
+
+
 def check_named_transfers(binary):
     reason = '输入: "A"'
     frames = [
@@ -105,6 +118,8 @@ if __name__ == "__main__":
     binary = parser.parse_args().binary.resolve(strict=True)
     check(binary)
     check_named_transfers(binary)
+    check_overload(binary)
+    print("Passed: one reported overload and one clear across repeated and stale samples.")
     print("Passed: named ONBATT events used only their own sample's transfer reason.")
     print("Passed: live and saved readings produced the same three alarm events in five samples.")
     print("Passed: two unavailable samples were reported and later events used the same session.")
