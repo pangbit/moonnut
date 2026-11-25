@@ -141,6 +141,11 @@ description and state. The example prints the reported state even when the
 meter reads zero watts. `outlet.count` and whole-device `outlet.0` rows
 do not add individual outlets.
 
+The example prints the current reported by each outlet meter in amperes. In
+NUT’s ePDU example, `outlet.4.current=0.19 A` is the present measurement and
+`outlet.4.current.maximum` records the historical peak. SDK consumers can use
+`row.outlet_current_amperes()` and keep `row.name` to identify the meter.
+
 Load readings keep the device's spelling and source, for example
 `ups.load=023.4 %` and `input.L2.load=0.00 %`. A device can report
 more than 100 percent. An ePDU may expose the same sensor as both

@@ -118,12 +118,26 @@ pub fn Variable::battery_charge_reading(self : Variable) -> BatteryChargeReading
 }
 
 ///|
-fn is_power_source(source : StringView) -> Bool {
-  if source == "ups" || source == "outlet" {
+fn is_outlet_source(source : StringView) -> Bool {
+  if source == "outlet" {
     return true
   }
-  if source.strip_prefix("outlet.") is Some(index) {
-    return !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit())
+  guard source.strip_prefix("outlet.") is Some(index) else { return false }
+  !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit())
+}
+
+///|
+/// Read the present current in amperes from an individual or aggregate outlet meter.
+pub fn Variable::outlet_current_amperes(self : Variable) -> Double? {
+  guard self.name.strip_suffix(".current") is Some(source) &&
+    is_outlet_source(source) else { return None }
+  self.finite_number()
+}
+
+///|
+fn is_power_source(source : StringView) -> Bool {
+  if source == "ups" || is_outlet_source(source) {
+    return true
   }
   let domain = match source.rev_find(".") {
     Some(i) if source[i + 1:] is ("L1" | "L2" | "L3") => source[:i]

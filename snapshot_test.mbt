@@ -132,6 +132,26 @@ test "battery charge keeps measured percentages, opaque estimates and thresholds
 }
 
 ///|
+test "outlet meters distinguish present current from peaks and limits" {
+  for (name, raw, expected) in [
+    ("outlet.4.current", "00.19", Some(0.19)),
+    ("outlet.1.current", "0.00", Some(0.0)),
+    ("outlet.current", "4.2", Some(4.2)),
+    ("outlet.0.current", "4.20", Some(4.2)),
+    ("outlet.4.current.maximum", "0.56", None),
+    ("outlet.4.current.high.warning", "2.50", None),
+    ("outlet.4.current.status", "good", None),
+    ("outlet.group.4.current", "0.19", None),
+    ("input.current", "0.19", None),
+    ("outlet.4.current", "unknown", None),
+    ("outlet.4.current", "NaN", None),
+  ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.outlet_current_amperes(), expected)
+  }
+}
+
+///|
 test "power readings distinguish current watts and volt-amperes by source" {
   for
     (name, raw, expected) in [

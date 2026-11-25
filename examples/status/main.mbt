@@ -70,6 +70,8 @@ fn print_snapshot_readings(
       println(row.name + "=" + row.value + " °C")
     } else if row.relative_humidity_percent() is Some(_) {
       println(row.name + "=" + row.value + " %RH")
+    } else if row.outlet_current_amperes() is Some(_) {
+      println(row.name + "=" + row.value + " A")
     } else if row.power_reading() is Some(reading) {
       let unit = match reading {
         Watts(_) => "W"
