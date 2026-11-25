@@ -74,6 +74,8 @@ fn print_snapshot_readings(
         Hertz(_) => "Hz"
       }
       println(row.name + "=" + row.value + " " + unit)
+    } else if row.output_voltage_volts() is Some(_) {
+      println(row.name + "=" + row.value + " V")
     } else if row.output_frequency_hz() is Some(_) {
       println(row.name + "=" + row.value + " Hz")
     } else if row.temperature_celsius() is Some(_) {

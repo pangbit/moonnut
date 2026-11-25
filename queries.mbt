@@ -74,25 +74,48 @@ pub fn Variable::input_line_reading(self : Variable) -> InputLineReading? {
   }
   match measurement {
     "frequency" => self.finite_number().map(value => Hertz(value))
-    "voltage"
-    | "L1-L2.voltage"
-    | "L2-L3.voltage"
-    | "L3-L1.voltage"
-    | "L1-N.voltage"
-    | "L2-N.voltage"
-    | "L3-N.voltage" => self.finite_number().map(value => Volts(value))
+    _ if is_line_voltage(measurement) =>
+      self.finite_number().map(value => Volts(value))
     _ => None
+  }
+}
+
+///|
+fn is_line_voltage(measurement : StringView) -> Bool {
+  measurement
+  is ("voltage"
+  | "L1-L2.voltage"
+  | "L2-L3.voltage"
+  | "L3-L1.voltage"
+  | "L1-N.voltage"
+  | "L2-N.voltage"
+  | "L3-N.voltage")
+}
+
+///|
+fn Variable::output_line_measurement(self : Variable) -> StringView? {
+  guard self.name.strip_prefix("output.") is Some(output) else { return None }
+  match output.split_once(".") {
+    Some(("inverter" | "bypass" | "servicebypass", rest)) => Some(rest)
+    _ => Some(output)
   }
 }
 
 ///|
 /// Read the measured frequency in Hz for the output or a named output feed.
 pub fn Variable::output_frequency_hz(self : Variable) -> Double? {
-  guard self.name
-    is ("output.frequency"
-    | "output.inverter.frequency"
-    | "output.bypass.frequency"
-    | "output.servicebypass.frequency") else { return None }
+  guard self.output_line_measurement() is Some("frequency") else { return None }
+  self.finite_number()
+}
+
+///|
+/// Read the measured output voltage in volts. The original variable name
+/// identifies the output feed and any line-to-line or line-to-neutral pair.
+pub fn Variable::output_voltage_volts(self : Variable) -> Double? {
+  guard self.output_line_measurement() is Some(measurement) &&
+    is_line_voltage(measurement) else {
+    return None
+  }
   self.finite_number()
 }
 

@@ -170,6 +170,11 @@ SDK callers can read the numeric Hz value with `row.output_frequency_hz()`.
 A device reporting only its input frequency or output rating supplies no
 measured output frequency.
 
+Measured output voltage keeps its feed and phase pair, for example
+`output.inverter.L1-N.voltage=0120.00 V`. Use `row.output_voltage_volts()`
+for the numeric value and `row.name` for its source. A nominal output
+voltage on its own supplies no measured value.
+
 If reported, `input.source` identifies the **current input** and
 `input.transfer.reason` gives the device's reason for its **last transfer to
 battery**. The latter can still be present after mains power returns.
@@ -395,6 +400,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 单个插座的 ID、名称、描述和供电状态按变量名中的插座编号分组。两个插座可以报告相同 ID，零瓦也可能是开启状态。
 负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。
 `input.voltage` 与 `input.frequency` 分别显示设备的输入电压（V）和频率（Hz），保留原始小数位。
+输出频率和电压按设备报告的输出源显示。例如，`output.frequency=59.9 Hz` 和 `output.inverter.L1-N.voltage=0120.00 V` 分别保留频率来源和电压相位。
 清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。
 
 MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snapshot(text)`。

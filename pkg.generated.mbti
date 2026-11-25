@@ -411,6 +411,7 @@ pub fn Variable::load_percent(Self) -> Double?
 pub fn Variable::not_equal(Self, Self) -> Bool
 pub fn Variable::outlet_current_amperes(Self) -> Double?
 pub fn Variable::output_frequency_hz(Self) -> Double?
+pub fn Variable::output_voltage_volts(Self) -> Double?
 pub fn Variable::power_reading(Self) -> PowerReading?
 pub fn Variable::relative_humidity_percent(Self) -> Double?
 pub fn Variable::temperature_celsius(Self) -> Double?

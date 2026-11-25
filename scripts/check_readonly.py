@@ -137,6 +137,10 @@ def main():
          "input.bypass.frequency: 050.00\ninput.bypass.L1-N.voltage.nominal: 230\n",
          ["input.L3-L1.voltage=405.4 V", "input.bypass.L1-L2.voltage=398.3 V", "input.bypass.frequency=050.00 Hz"]),
         ("input.voltage.nominal: 240\ninput.frequency.low: 47\n", []),
+        ("input.frequency: 50.1\noutput.frequency: 59.9\noutput.inverter.L1-N.voltage: 0120.00\n",
+         ["input.frequency=50.1 Hz", "output.frequency=59.9 Hz", "output.inverter.L1-N.voltage=0120.00 V"]),
+        ("output.voltage: 120\noutput.voltage: 121\noutput.voltage.nominal: 120\n"
+         "output.frequency.nominal: 60\noutput.bypass.frequency: 050.00\n", ["output.bypass.frequency=050.00 Hz"]),
         ("ups.load: 105.00\ninput.load: 025\ninput.L2.load: 0.00\nups.load.high: 90\n",
          ["ups.load=105.00 %", "input.load=025 %", "input.L2.load=0.00 %"]),
         ("ups.load: 25\nups.load: 28\ninput.L3.load: 021\n", ["input.L3.load=021 %"]),
@@ -146,7 +150,7 @@ def main():
     ):
         output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
                                          input="ups.status: OL\n" + rows)
-        prefixes = ("input.", "ups.test.", "ups.load", "battery.date", "battery.mfr.date", "battery.packs")
+        prefixes = ("input.", "output.", "ups.test.", "ups.load", "battery.date", "battery.mfr.date", "battery.packs")
         observed = [line for line in output.splitlines() if line.startswith(prefixes)]
         if observed != wanted:
             raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")

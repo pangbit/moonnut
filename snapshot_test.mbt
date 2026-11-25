@@ -105,17 +105,38 @@ test "input line readings keep measured voltage and frequency distinct" {
 }
 
 ///|
+test "output voltages keep feed and phase pairs separate" {
+  for
+    (name, value, expected) in [
+      ("output.voltage", "230.0", Some(230.0)),
+      ("output.inverter.L1-N.voltage", "0120.00", Some(120.0)),
+      ("output.bypass.L1-L2.voltage", "208.5", Some(208.5)),
+      ("output.servicebypass.voltage", "0.00", Some(0.0)),
+      ("output.L3-L1.voltage", "406.1", Some(406.1)),
+      ("output.L1.voltage", "120", None),
+      ("output.voltage.nominal", "230", None),
+      ("output.inverter.L1-N.voltage.nominal", "120", None),
+      ("input.L1-N.voltage", "231.0", None),
+      ("output.voltage", "NaN", None),
+    ] {
+    let row : @moonnut.Variable = { name, value, }
+    assert_eq(row.output_voltage_volts(), expected)
+  }
+}
+
+///|
 test "output frequency belongs to the reporting feed" {
-  for (name, value, expected) in [
-    ("output.frequency", "49.0", Some(49.0)),
-    ("output.inverter.frequency", "059.90", Some(59.9)),
-    ("output.bypass.frequency", "50.00", Some(50.0)),
-    ("output.servicebypass.frequency", "0.00", Some(0.0)),
-    ("output.L1.frequency", "50", None),
-    ("output.frequency.nominal", "60", None),
-    ("input.frequency", "50.1", None),
-    ("output.frequency", "unavailable", None),
-  ] {
+  for
+    (name, value, expected) in [
+      ("output.frequency", "49.0", Some(49.0)),
+      ("output.inverter.frequency", "059.90", Some(59.9)),
+      ("output.bypass.frequency", "50.00", Some(50.0)),
+      ("output.servicebypass.frequency", "0.00", Some(0.0)),
+      ("output.L1.frequency", "50", None),
+      ("output.frequency.nominal", "60", None),
+      ("input.frequency", "50.1", None),
+      ("output.frequency", "unavailable", None),
+    ] {
     let row : @moonnut.Variable = { name, value, }
     assert_eq(row.output_frequency_hz(), expected)
   }
