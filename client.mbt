@@ -204,6 +204,12 @@ pub async fn Client::list_ups_utf8(self : Client) -> Array[Ups] {
 }
 
 ///|
+/// Return UPS names in discovery order using a single connection and LIST.
+pub async fn Client::get_ups_names(self : Client) -> Array[String] {
+  self.with_session(session => session.get_ups_names())
+}
+
+///|
 pub async fn Client::list_vars(self : Client, ups : String) -> Array[Variable] {
   ignore(quote_argument(ups))
   self.with_session(session => session.list_vars(ups))

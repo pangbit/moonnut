@@ -21,6 +21,7 @@ priv enum Operation {
   CppUpsDescription(String)
   CppVarDescription(String, String)
   CppCommandDescription(String, String)
+  UpsNames
   CppUpsNames
   CppVarNames(String)
   CppRwVarNames(String)
@@ -42,7 +43,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -237,8 +238,12 @@ async fn main {
           operation_set = true
           index = args.length()
         }
-        "--ups-names-cpp" if !operation_set => {
-          operation = CppUpsNames
+        "--ups-names" | "--ups-names-cpp" if !operation_set => {
+          operation = if args[index] == "--ups-names" {
+            UpsNames
+          } else {
+            CppUpsNames
+          }
           operation_set = true
           index += 1
         }
@@ -376,6 +381,7 @@ async fn main {
       }
       CppAllVarValues(ups) =>
         println(@json.to_json(client.get_all_var_values_cpp(ups)).stringify())
+      UpsNames => println(@json.to_json(client.get_ups_names()).stringify())
       CppUpsNames =>
         println(@json.to_json(client.get_ups_names_cpp()).stringify())
       CppVarNames(ups) =>

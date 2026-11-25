@@ -200,12 +200,16 @@ def main():
              r'VAR demo ups.id "机房 \#2 \"A\" C:\\UPS"' + "\n",
              ["--get-utf8", "demo", "ups.id"],
              {"ups": "demo", "name": "ups.id", "value": r'机房 #2 "A" C:\UPS'})
+    run_case(b"LIST UPS\n", 'BEGIN LIST UPS\nUPS rack-z "Rack Z"\nUPS bench-a "Bench A"\n'
+             'UPS rack-z "Rack Z"\nUPS rack-m "Rack M"\nEND LIST UPS\n',
+             ["--ups-names"], ["rack-z", "bench-a", "rack-m"])
+    run_case(b"LIST UPS\n", "BEGIN LIST UPS\nEND LIST UPS\n", ["--ups-names"], [])
     check_rw_utf8()
     check_enum_utf8()
     check_variable_options()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (32 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (34 cases)")
 
 
 if __name__ == "__main__":

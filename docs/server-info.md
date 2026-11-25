@@ -20,6 +20,11 @@ and UTF-8 descriptions in discovery order from a single `LIST UPS` response.
 Empty descriptions are preserved. The existing `list_ups()` uses the NUT C
 client's byte filtering. 用 `list_ups_utf8()` 可一次读取并保留中文描述。
 
+Use `client.get_ups_names()` or `session.get_ups_names()` to get just the
+distinct names in discovery order, as in PyNUT 1.8.0's `GetUPSNames()` for
+ASCII UPS names. The query example prints the JSON array with `--ups-names`.
+`--ups-names-cpp` continues to return the sorted C++ view.
+
 For PyNUT-style registration lists, use `list_all_clients()`
 on a Client or Session. It queries the devices on one connection, omits empty
 groups and propagates the first failed list. The query example prints the map

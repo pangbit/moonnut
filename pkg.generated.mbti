@@ -64,6 +64,7 @@ pub async fn Client::get_server_version(Self) -> String
 pub fn Client::get_timeout_cpp(Self) -> Int64
 pub async fn Client::get_ups_description(Self, String) -> String
 pub async fn Client::get_ups_description_cpp(Self, String) -> String
+pub async fn Client::get_ups_names(Self) -> Array[String]
 pub async fn Client::get_ups_names_cpp(Self) -> Array[String]
 pub async fn Client::get_var(Self, String, String) -> String
 pub async fn Client::get_var_description(Self, String, String) -> String
@@ -211,6 +212,7 @@ pub async fn Session::get_tracking_status(Self, String) -> TrackingStatus
 pub async fn Session::get_tracking_status_cpp(Self, String) -> TrackingStatus
 pub async fn Session::get_ups_description(Self, String) -> String
 pub async fn Session::get_ups_description_cpp(Self, String) -> String
+pub async fn Session::get_ups_names(Self) -> Array[String]
 pub async fn Session::get_ups_names_cpp(Self) -> Array[String]
 pub async fn Session::get_var(Self, String, String) -> String
 pub async fn Session::get_var_description(Self, String, String) -> String

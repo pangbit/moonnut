@@ -27,6 +27,20 @@ pub async fn Session::list_ups_utf8(self : Session) -> Array[Ups] {
 }
 
 ///|
+/// Return the distinct UPS names in the order advertised by LIST UPS.
+pub async fn Session::get_ups_names(self : Session) -> Array[String] {
+  let seen : Map[String, Unit] = Map([])
+  let names = []
+  for device in self.list_ups_utf8() {
+    if !seen.contains(device.name) {
+      seen[device.name] = ()
+      names.push(device.name)
+    }
+  }
+  names
+}
+
+///|
 async fn Session::utf8_fields(self : Session) -> Array[String] {
   let fields = parse_line(self.raw_line())
   check_server(fields)
