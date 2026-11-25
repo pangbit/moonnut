@@ -3,6 +3,7 @@ priv struct Watch {
   mut on_battery : Bool?
   mut low : Bool
   mut on_bypass : Bool
+  mut regulation : Array[String]
   mut overloaded : Bool
   mut alarm : Bool
   mut alarm_text : String
@@ -14,6 +15,7 @@ fn Watch::new() -> Watch {
     on_battery: None,
     low: false,
     on_bypass: false,
+    regulation: [],
     overloaded: false,
     alarm: false,
     alarm_text: "",
@@ -54,6 +56,20 @@ fn Watch::observe(
     events.push("NOTALARM")
     self.alarm_text = ""
   }
+  let regulation : Array[String] = []
+  for word in raw.split(" ") {
+    if word is ("TRIM" | "BOOST") {
+      let flag = word.to_owned()
+      if !regulation.contains(flag) {
+        regulation.push(flag)
+      }
+    }
+  }
+  for flag in ["TRIM", "BOOST"] {
+    if self.regulation.contains(flag) && !regulation.contains(flag) {
+      events.push("NOT" + flag)
+    }
+  }
   let online = @moonnut.str_contains_token(raw, "OL")
   let battery = @moonnut.str_contains_token(raw, "OB")
   if online != battery {
@@ -87,6 +103,12 @@ fn Watch::observe(
     events.push(if overloaded { "OVER" } else { "NOTOVER" })
     self.overloaded = overloaded
   }
+  for flag in regulation {
+    if !self.regulation.contains(flag) {
+      events.push(flag)
+    }
+  }
+  self.regulation = regulation
   events
 }
 

@@ -62,6 +62,19 @@ def check_overload(binary):
     assert run_live(binary, frames) == (1, "OVER\nNOTOVER\n", "Sample 3 of 6: DATA-STALE\n")
 
 
+def check_regulation(binary):
+    def sample(status, volts):
+        return ("BEGIN LIST VAR demo\n"
+                f'VAR demo ups.status "{status}"\nVAR demo input.voltage "{volts}"\n'
+                "END LIST VAR demo\n")
+
+    frames = [sample("OL", "260"), sample("OL BOOST", "198"), "ERR DATA-STALE\n",
+              sample("OL BOOST", "199"), sample("OL TRIM", "253"), sample("OL TRIM", "254"),
+              sample("OL BOOST", "201"), sample("OL", "230")]
+    assert run_live(binary, frames) == (
+        1, "BOOST\nNOTBOOST\nTRIM\nNOTTRIM\nBOOST\nNOTBOOST\n", "Sample 3 of 8: DATA-STALE\n")
+
+
 def check_bypass(binary):
     def listing(status):
         return ("BEGIN LIST VAR demo\n"
@@ -139,6 +152,8 @@ if __name__ == "__main__":
     check_named_transfers(binary)
     check_overload(binary)
     check_bypass(binary)
+    check_regulation(binary)
+    print("Passed: regulation changes, direct switches and repeats across a stale sample.")
     print("Passed: bypass transitions survived a stale sample and ignored voltage alone.")
     print("Passed: one reported overload and one clear across repeated and stale samples.")
     print("Passed: missing then empty alarm text stayed silent until a detail changed.")
