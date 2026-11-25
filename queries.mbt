@@ -320,6 +320,44 @@ pub async fn Session::list_range(
 }
 
 ///|
+/// One variable's current value, original type flags and advertised constraints.
+#derive(Eq, @debug.Debug)
+pub(all) struct VariableOptions {
+  value : String
+  types : Array[String]
+  enum_values : Array[String]
+  ranges : Array[VariableRange]
+}
+
+///|
+/// Read TYPE and VAR, then only the option lists advertised for this variable.
+/// Values and range endpoints retain their spelling. The server can change
+/// between requests. A failed request propagates without a partial result.
+pub async fn Session::get_variable_options(
+  self : Session,
+  ups : String,
+  name : String,
+) -> VariableOptions {
+  with_optional_timeout(self.timeout_ms, () => {
+    let types = self.get_var_type(ups, name)
+    let value = self.get_var_utf8(ups, name)
+    let enum_values = if types
+      .iter()
+      .any(t => t.equal_ignore_ascii_case("ENUM")) {
+      self.list_enum_utf8(ups, name)
+    } else {
+      []
+    }
+    let ranges = if types.iter().any(t => t.equal_ignore_ascii_case("RANGE")) {
+      self.list_range(ups, name)
+    } else {
+      []
+    }
+    { value, types, enum_values, ranges, }
+  })
+}
+
+///|
 /// Discover command names without executing them. See Session::execute_command
 /// for a separate, explicit control request.
 pub async fn Session::list_commands(

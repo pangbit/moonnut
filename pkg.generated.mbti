@@ -72,6 +72,7 @@ pub async fn Client::get_var_type(Self, String, String) -> Array[String]
 pub async fn Client::get_var_utf8(Self, String, String) -> String
 pub async fn Client::get_var_values(Self, String, String) -> Array[String]
 pub async fn Client::get_var_values_cpp(Self, String, String) -> Array[String]
+pub async fn Client::get_variable_options(Self, String, String) -> VariableOptions
 pub async fn Client::list_all_clients(Self) -> Map[String, Array[String]]
 pub async fn Client::list_clients(Self, String) -> Array[String]
 pub async fn Client::list_command_descriptions(Self, String) -> Map[String, String]
@@ -217,6 +218,7 @@ pub async fn Session::get_var_type(Self, String, String) -> Array[String]
 pub async fn Session::get_var_utf8(Self, String, String) -> String
 pub async fn Session::get_var_values(Self, String, String) -> Array[String]
 pub async fn Session::get_var_values_cpp(Self, String, String) -> Array[String]
+pub async fn Session::get_variable_options(Self, String, String) -> VariableOptions
 pub async fn Session::has_command_cpp(Self, String, String) -> Bool
 pub async fn Session::has_device_cpp(Self, String) -> Bool
 pub async fn Session::has_feature_cpp(Self, String) -> Bool
@@ -303,6 +305,14 @@ pub(all) struct Variable {
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::not_equal(Self, Self) -> Bool
 pub fn Variable::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VariableOptions {
+  value : String
+  types : Array[String]
+  enum_values : Array[String]
+  ranges : Array[VariableRange]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VariableRange {

@@ -65,6 +65,35 @@ def check_enum_utf8():
              {"ups": "demo", "name": "ups.mode", "values": choices})
 
 
+def check_variable_options():
+    def read(name, types, value, *, enums=(), ranges=()):
+        query = f"demo {name}"
+        followups = [(f"GET VAR {query}\n".encode(), f'VAR {query} "{value}"\n')]
+        for kind, rows in (("ENUM", [f'"{v}"' for v in enums]),
+                           ("RANGE", [f"{low} {high}" for low, high in ranges])):
+            if kind in types:
+                body = "".join(f"{kind} {query} {row}\n" for row in rows)
+                followups.append((f'LIST {kind} "demo" "{name}"\n'.encode(),
+                                  f"BEGIN LIST {kind} {query}\n{body}END LIST {kind} {query}\n"))
+        run_case(f"GET TYPE {query}\n".encode(), f"TYPE {query} {' '.join(types)}\n",
+                 ["--options", "demo", name],
+                 {"ups": "demo", "name": name, "value": value, "types": types,
+                  "enum_values": list(enums), "ranges": [{"min": a, "max": b} for a, b in ranges]},
+                 followups=followups)
+
+    read("ups.mode", ["RW", "ENUM", "STRING:32"], "机房", enums=["机房", "备用"])
+    read("input.transfer.low", ["RW", "RANGE", "NUMBER"], "100",
+         ranges=[("90", "100"), ("102", "105")])
+    read("battery.voltage", ["NUMBER"], "001.50")
+    result = run_case(b"GET TYPE demo ups.mode\n", "TYPE demo ups.mode RW ENUM\n",
+                      ["--options", "demo", "ups.mode"], success=False, followups=[
+                          (b"GET VAR demo ups.mode\n", 'VAR demo ups.mode "eco"\n'),
+                          (b'LIST ENUM "demo" "ups.mode"\n', "ERR DATA-STALE\n"),
+                      ])
+    assert result.returncode == 1 and result.stdout == ""
+    assert result.stderr == "Could not read variable options.\n"
+
+
 def check_inventory():
     run_case(
         b"LIST VAR rack\n",
@@ -173,9 +202,10 @@ def main():
              {"ups": "demo", "name": "ups.id", "value": r'机房 #2 "A" C:\UPS'})
     check_rw_utf8()
     check_enum_utf8()
+    check_variable_options()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (28 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (32 cases)")
 
 
 if __name__ == "__main__":

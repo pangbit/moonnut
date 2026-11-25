@@ -29,6 +29,7 @@ priv enum Operation {
   UpsDescription(String)
   VarDescription(String, String)
   VarType(String, String)
+  Options(String, String)
   Writable(String)
   WritableUtf8(String)
   EnumValues(String, String, Bool)
@@ -40,7 +41,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -68,6 +69,18 @@ fn usage() -> Unit {
   )
   println(
     "--multi-values-cpp [UPS...] reads an explicit C++ pipeline and consumes all remaining arguments.",
+  )
+}
+
+///|
+fn ranges_json(ranges : Array[@moonnut.VariableRange]) -> Json {
+  @json.Json::array(
+    ranges.map(range => {
+      @json.Json::object({
+        "min": @json.to_json(range.min),
+        "max": @json.to_json(range.max),
+      })
+    }),
   )
 }
 
@@ -273,6 +286,11 @@ async fn main {
         }
         "--desc" if !operation_set && index + 2 < args.length() => {
           operation = VarDescription(args[index + 1], args[index + 2])
+          operation_set = true
+          index += 3
+        }
+        "--options" if !operation_set && index + 2 < args.length() => {
+          operation = Options(args[index + 1], args[index + 2])
           operation_set = true
           index += 3
         }
@@ -497,6 +515,24 @@ async fn main {
           println(description)
         }
       }
+      Options(ups, name) => {
+        let options = client.get_variable_options(ups, name) catch {
+          _ => {
+            @stdio.stderr.write("Could not read variable options.\n")
+            @env.exit(1)
+          }
+        }
+        println(
+          @json.Json::object({
+            "ups": @json.to_json(ups),
+            "name": @json.to_json(name),
+            "value": @json.to_json(options.value),
+            "types": @json.to_json(options.types),
+            "enum_values": @json.to_json(options.enum_values),
+            "ranges": ranges_json(options.ranges),
+          }).stringify(),
+        )
+      }
       VarType(ups, name) => {
         let types = client.get_var_type(ups, name)
         if json_output {
@@ -542,14 +578,7 @@ async fn main {
             @json.Json::object({
               "ups": @json.Json::string(ups),
               "name": @json.Json::string(name),
-              "ranges": @json.Json::array(
-                ranges.map(range => {
-                  @json.Json::object({
-                    "min": @json.Json::string(range.min),
-                    "max": @json.Json::string(range.max),
-                  })
-                }),
-              ),
+              "ranges": ranges_json(ranges),
             }).stringify(),
           )
         } else {

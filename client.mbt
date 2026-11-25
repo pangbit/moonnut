@@ -561,6 +561,18 @@ pub async fn Client::list_enum_utf8(
 }
 
 ///|
+/// Read a variable's current value and advertised options on one connection.
+pub async fn Client::get_variable_options(
+  self : Client,
+  ups : String,
+  name : String,
+) -> VariableOptions {
+  ignore(quote_argument(ups))
+  ignore(quote_argument(name))
+  self.with_session(session => session.get_variable_options(ups, name))
+}
+
+///|
 pub async fn Client::list_range(
   self : Client,
   ups : String,

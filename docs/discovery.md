@@ -35,6 +35,18 @@ Descriptions may be localized or `Description unavailable`; use command names as
 Each call uses the NUT CLI TRYSSL default, fresh connection, timeouts, row,
 line and byte limits as existing reads. Multiple calls are not an atomic snapshot.
 
+### Read the options for one variable
+
+Use `client.get_variable_options(ups, name)` or the same method on a persistent
+`Session`. The returned `VariableOptions` contains the current UTF-8 `value`,
+original `types`, ordered `enum_values` and separate `ranges` with string
+endpoints. The call reads TYPE and VAR on one connection, then reads the ENUM
+or RANGE list only when advertised. An empty advertised list is distinguishable
+by its type flag. A failed read raises an error. Values can change between
+the individual requests.
+
+The query example prints this record as JSON with `--options UPS VARIABLE`.
+
 ### Check the query example on loopback
 
 ```sh
