@@ -45,9 +45,11 @@ python3 scripts/power_events_integration.py _build/native/debug/build/examples/p
 
 ## Check the supplied snapshots offline
 
-With native copies of `examples/query`, `examples/status` and
-`examples/power_events`, run the following from the source root. Substitute
-the paths to your executables if they were built separately.
+From the source root, `moon build --frozen --target native` builds the native
+examples after the dependencies have been resolved. You can also use prebuilt
+copies of `examples/query`, `examples/status` and `examples/power_events`.
+Check that `query --help` lists `--snapshot`, and substitute your executable
+paths below if they were built separately.
 
 ```sh
 bin=_build/native/debug/build/examples

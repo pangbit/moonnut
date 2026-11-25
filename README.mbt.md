@@ -55,13 +55,14 @@ server-side session state. Only use authorized endpoints and operations.
 
 Requires MoonBit native, a C compiler, OpenSSL development headers and moonbitlang/async 0.22.4.
 
-Run the parser on a built-in response. The first build resolves the dependencies.
+From the checkout or unpacked module root, run the parser on a built-in response.
+The first build resolves the dependencies.
 
 ```sh
 moon run examples/parse --target native
 ```
 
-To use the published library in another project, run `moon add pangbit/moonnut`.
+To use the published 0.1.0 library in another project, run `moon add pangbit/moonnut`.
 To use this source version, add it as a local workspace dependency.
 Import `pangbit/moonnut` in `moon.pkg`;
 a package with `async fn main` must also import `moonbitlang/async`.
@@ -79,8 +80,9 @@ In a native async application, create `Client::new("ups.example.invalid")`, then
 call `list_ups()`, `list_vars("demo")` or `get_var("demo", "ups.status")`. Values
 remain strings; a status like `OL CHRG` must not be treated as a single enum value.
 Each `Client` read opens a connection, optionally submits credentials using the selected
-transport, and closes it including on failure. Use `connect()` or `with_session()`
-for [persistent sessions and tracking](docs/sessions.md).
+transport, and closes it including on failure. Version 0.1.0 uses verified STARTTLS
+by default. With the checkout as a local dependency, applications can also use
+`connect()` or `with_session()` for [persistent sessions and tracking](docs/sessions.md).
 
 ```sh
 # Only with authorization for the explicitly named target

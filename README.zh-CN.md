@@ -60,7 +60,7 @@ Apache-2.0 开源，提供读取、显式会话和客户端控制请求。最终
 moon run examples/parse --target native
 ```
 
-在其他项目中使用已发布的库时，运行 `moon add pangbit/moonnut`。要使用这份源码，
+在其他项目中使用已发布的 0.1.0 库时，运行 `moon add pangbit/moonnut`。要使用这份源码，
 将其作为本地 workspace 依赖。在 `moon.pkg` 导入 `pangbit/moonnut`。含 `async fn main` 的包
 还需导入 `moonbitlang/async`。
 
@@ -68,7 +68,8 @@ moon run examples/parse --target native
 `list_ups()`、`list_vars("demo")`、`get_var("demo", "ups.status")`。
 变量值保留为字符串，例如 `OL CHRG` 不能当成单一枚举值。
 每次 `Client` 读取独立建立连接，按所选传输提交凭据并在结束/失败时关闭。
-`connect()` 或 `with_session()` 提供[持久会话与 tracking](docs/sessions.md)。
+0.1.0 默认使用经过验证的 STARTTLS。以这份源码为本地依赖时，还可以通过
+`connect()` 或 `with_session()` 使用[持久会话与 tracking](docs/sessions.md)。
 
 ```sh
 # 仅针对已授权且明确指定的服务器

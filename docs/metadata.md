@@ -344,9 +344,9 @@ moon run --target native . -- --snapshots online.txt battery.txt low.txt low.txt
 ```
 
 Expected output, one event per line, is `ONBATT`, `LOWBATT`, `ONLINE`.
-To take the same number of samples from a running read-only fixture, use
-`moon run --target native . -- --live HOST:PORT UPS 4` with its host, port
-and UPS name. This requests four successive listings on one connection.
+To take five samples from a running read-only fixture, use
+`moon run --target native . -- --live HOST:PORT UPS 5` with its host, port
+and UPS name. All five listings use one connection.
 If upsd reports `DATA-STALE` or `DRIVER-NOT-CONNECTED`, the example writes the
 sample number and error code to stderr and continues with the next requested
 listing. The next valid reading is compared with the last valid reading. Any
