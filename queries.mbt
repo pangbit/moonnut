@@ -332,6 +332,35 @@ pub async fn Session::list_clients(
 }
 
 ///|
+/// Group registered client addresses by UPS, preserving their order and repeats
+/// as in PyNUT ListClients(). Omit devices without registered clients.
+pub async fn Session::list_all_clients(
+  self : Session,
+) -> Map[String, Array[String]] {
+  with_optional_timeout(self.timeout_ms, () => {
+    self.mutex.acquire()
+    defer self.mutex.release()
+    let devices = self.query_unlocked("LIST UPS", ["UPS"], true)
+    let groups : Map[String, Array[String]] = Map([])
+    for device in devices {
+      let name = device[1]
+      if groups.contains(name) {
+        continue
+      }
+      let query = ["CLIENT", name]
+      let rows = self.query_unlocked(
+        list_command(query),
+        query,
+        true,
+        row_values=1,
+      )
+      groups[name] = rows.map(row => row[2])
+    }
+    groups.filter((_name, addresses) => !addresses.is_empty())
+  })
+}
+
+///|
 /// The server's unmodified VER banner, excluding the line delimiter.
 pub async fn Session::get_server_version(self : Session) -> String {
   self.query("VER", [], false, raw=true)[0][0]

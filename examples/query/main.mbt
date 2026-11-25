@@ -3,6 +3,7 @@ priv enum Operation {
   Ups
   NumLogins(String)
   Clients(String)
+  AllClients
   ServerVersion
   NetVersion
   ProtocolVersion
@@ -36,7 +37,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --enum UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --enum UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -114,6 +115,11 @@ async fn main {
           operation = Clients(args[index + 1])
           operation_set = true
           index += 2
+        }
+        "--all-clients" if !operation_set => {
+          operation = AllClients
+          operation_set = true
+          index += 1
         }
         "--server-version" if !operation_set => {
           operation = ServerVersion
@@ -350,6 +356,8 @@ async fn main {
           }
         }
       }
+      AllClients =>
+        println(@json.to_json(client.list_all_clients()).stringify())
       ServerVersion | NetVersion | ProtocolVersion | ServerHelp => {
         let value = match operation {
           ServerVersion => client.get_server_version()

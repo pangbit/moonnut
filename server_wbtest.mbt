@@ -173,3 +173,57 @@ async test "C++ client addresses propagate a per-UPS error and allow another que
     },
   )
 }
+
+///|
+async test "all registered clients retain repeated addresses in discovery order" {
+  session_fixture(
+    [
+      (
+        "LIST UPS", "BEGIN LIST UPS\nUPS spare Spare\nUPS rack Rack\nUPS desk Desk\nUPS desk Desk\nEND LIST UPS",
+      ),
+      (
+        "LIST CLIENT spare", "BEGIN LIST CLIENT spare\nCLIENT spare 192.0.2.7\nEND LIST CLIENT spare",
+      ),
+      (
+        "LIST CLIENT rack", "BEGIN LIST CLIENT rack\nCLIENT rack 2001:db8::1\nCLIENT rack 192.0.2.1\nCLIENT rack 2001:db8::1\nEND LIST CLIENT rack",
+      ),
+      ("LIST CLIENT desk", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk"),
+      ("VER", "fixture-version"),
+    ],
+    session => {
+      let clients = session.list_all_clients()
+      assert_eq(clients.length(), 2)
+      assert_eq(clients["spare"], ["192.0.2.7"])
+      assert_eq(clients["rack"], ["2001:db8::1", "192.0.2.1", "2001:db8::1"])
+      assert_eq(session.get_server_version(), "fixture-version")
+    },
+  )
+}
+
+///|
+async test "all registered clients handle empty discovery and a removed device" {
+  fixture("BEGIN LIST UPS\nEND LIST UPS\n", client => {
+    assert_true(client.list_all_clients().is_empty())
+  })
+  session_fixture(
+    [
+      ("LIST UPS", "BEGIN LIST UPS\nUPS a First\nUPS b Second\nEND LIST UPS"),
+      (
+        "LIST CLIENT a", "BEGIN LIST CLIENT a\nCLIENT a 192.0.2.1\nEND LIST CLIENT a",
+      ),
+      ("LIST CLIENT b", "ERR UNKNOWN-UPS"),
+      (
+        "LIST VAR \"a\"", "BEGIN LIST VAR a\nVAR a ups.status \"OL\"\nEND LIST VAR a",
+      ),
+      ("VER", "fixture-version"),
+    ],
+    session => {
+      expect_session_error(
+        () => ignore(session.list_all_clients()),
+        "UNKNOWN-UPS",
+      )
+      assert_eq(session.list_vars("a"), [{ name: "ups.status", value: "OL", }])
+      assert_eq(session.get_server_version(), "fixture-version")
+    },
+  )
+}

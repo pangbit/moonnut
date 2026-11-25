@@ -570,6 +570,14 @@ pub async fn Client::list_clients(self : Client, ups : String) -> Array[String] 
 }
 
 ///|
+/// Discover devices and read their registered client addresses on one connection.
+pub async fn Client::list_all_clients(
+  self : Client,
+) -> Map[String, Array[String]] {
+  self.with_session(session => session.list_all_clients())
+}
+
+///|
 pub async fn Client::get_server_version(self : Client) -> String {
   self.with_session(session => session.get_server_version())
 }

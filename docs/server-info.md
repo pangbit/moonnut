@@ -1,6 +1,6 @@
 # Server information / 服务端信息
 
-These six APIs complete the basic stateless read-command inventory alongside
+These APIs complete the basic stateless read-command inventory alongside
 variable and capability discovery. They do not complete the NUT client target:
 tracking reads now use [persistent sessions](sessions.md), and the acceptance matrix retains
 all remaining client gaps. No LOGIN, SET, instant command or FSD is sent.
@@ -9,6 +9,7 @@ all remaining client gaps. No LOGIN, SET, instant command or FSD is sent.
 | --- | --- | --- |
 | `get_num_logins(ups)` | `GET NUMLOGINS ups` | `Int32` LOGIN count, not TCP connection count |
 | `list_clients(ups)` | `LIST CLIENT ups` | `Array[String]`, original address order and duplicates |
+| `list_all_clients()` | `LIST UPS`, then one `LIST CLIENT` per distinct UPS | Nonempty address lists in wire order, including repeated registrations |
 | `get_server_version()` | `VER` | Raw server banner, without line ending |
 | `get_net_version()` | `NETVER` | Raw protocol version |
 | `get_protocol_version()` | `PROTVER` | Explicit alias request; NUT 2.8.4 returns the same version |
@@ -18,6 +19,11 @@ Call `session.list_ups_utf8()` or `client.list_ups_utf8()` to read UPS names
 and UTF-8 descriptions in discovery order from a single `LIST UPS` response.
 Empty descriptions are preserved. The existing `list_ups()` uses the NUT C
 client's byte filtering. 用 `list_ups_utf8()` 可一次读取并保留中文描述。
+
+For PyNUT-style registration lists, use `list_all_clients()`
+on a Client or Session. It queries the devices on one connection, omits empty
+groups and propagates the first failed list. The query example prints the map
+as JSON with `--all-clients`.
 
 The C++-compatible `get_device_clients_cpp(ups)` returns the sorted, unique
 addresses registered with one UPS. `list_device_clients_cpp()` discovers UPS
@@ -32,6 +38,7 @@ first failed list. The fixed reference implements these operations in
 # Templates for an explicitly authorized server. --tls requires verified TLS.
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --num-logins demo --json
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --clients demo --json
+moon run examples/query --target native -- ups.example.invalid 3493 --tls --all-clients
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --server-version --json
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --net-version --json
 moon run examples/query --target native -- ups.example.invalid 3493 --tls --protocol-version --json
@@ -65,11 +72,13 @@ equipment is part of these tests. See [comparison](comparison.md) and
 
 ## 中文
 
+`list_all_clients()` 在同一连接上逐台枚举已登记客户端，保留地址的顺序和重复项，省略空组。
+
 `get_device_clients_cpp(ups)` 返回单台 UPS 已登记的客户端地址，按字节排序并去重。
 `list_device_clients_cpp()` 先发现 UPS，再在同一连接上逐台读取，仅返回地址非空的组。
 两者均可通过 Session 或 Client 调用。任一设备查询失败时，聚合调用直接返回错误。
 
-这六项 API 补齐基本无状态读取命令，不代表完整客户端完成；tracking 读取使用[显式持久会话](sessions.md)。调用不会发送 LOGIN、写变量、即时命令或 FSD。
+这些 API 补齐基本无状态读取命令，不代表完整客户端完成；tracking 读取使用[显式持久会话](sessions.md)。调用不会发送 LOGIN、写变量、即时命令或 FSD。
 
 `NUMLOGINS` 统计向该 UPS 执行 LOGIN 的客户端，不是所有 TCP 连接。客户端地址列表
 保留顺序及重复项。VER/NETVER/PROTVER/HELP 返回去掉行结束符的原始字符串，保留空格、
