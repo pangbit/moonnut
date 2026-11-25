@@ -50,7 +50,7 @@ def main():
         run(sys.executable, "scripts/power_events_integration.py",
             binaries / "examples/power_events/power_events.exe")
         if not args.skip_package:
-            run(sys.executable, "scripts/packaged_snapshot_smoke.py")
+            run(sys.executable, "scripts/packaged_snapshot_smoke.py", "--check-query")
 
 
 if __name__ == "__main__":

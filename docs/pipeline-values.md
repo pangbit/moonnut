@@ -74,6 +74,10 @@ errors. An empty selection returns `[]` offline. Connection setup, whole-operati
 TLS errors, protocol errors and configured limit errors propagate; the CLI exits nonzero
 for these failures. This interface sends no automatic retry.
 
+Run `python3 scripts/packaged_snapshot_smoke.py --archive PATH_TO_ZIP --check-query` to build
+independent native consumers and exercise the empty selection and saved notification
+frames offline. For live synthetic replies, run `python3 scripts/check_readonly.py` on Linux.
+
 ## 中文
 
 新增 Client/Session 跨 UPS 变量读取：设备名复制、按 UTF-8 字节词典序排序并去重；
