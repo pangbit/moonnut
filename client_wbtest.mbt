@@ -105,6 +105,48 @@ async test "UTF-8 variable listings retain ordered values for live and saved rul
 }
 
 ///|
+async test "PyNUT scalar maps preserve optional readings across polls" {
+  let frame =
+    #|BEGIN LIST VAR demo
+    #|VAR demo ups.id "机房 \#2"
+    #|VAR demo battery.charge "098"
+    #|VAR demo ups.contact ""
+    #|VAR demo ups.id "机房 \#3"
+    #|END LIST VAR demo
+  let list = "LIST VAR \"demo\""
+  session_fixture(
+    [
+      (list, frame),
+      (list, "ERR DATA-STALE"),
+      (list, "BEGIN LIST VAR demo\nVAR demo ups.status OB\nEND LIST VAR demo"),
+    ],
+    session => {
+      let first = session.get_ups_vars("demo")
+      assert_eq(first.get("ups.id"), Some("机房 #3"))
+      assert_eq(first.get("battery.charge"), Some("098"))
+      assert_eq(first.get("ups.contact"), Some(""))
+      assert_eq(first.get("battery.runtime"), None)
+      expect_session_error(
+        () => ignore(session.get_ups_vars("demo")),
+        "DATA-STALE",
+      )
+      let next = session.get_ups_vars("demo")
+      assert_eq(next.get("ups.status"), Some("OB"))
+      assert_eq(next.get("battery.charge"), None)
+    },
+  )
+}
+
+///|
+async test "PyNUT scalar maps return an empty map for a completed empty list" {
+  fixture(
+    "BEGIN LIST VAR demo\nEND LIST VAR demo\n",
+    client => assert_true(client.get_ups_vars("demo").is_empty()),
+    expected="LIST VAR \"demo\"\n",
+  )
+}
+
+///|
 async test "GET VAR validates echoed identifiers" {
   fixture(
     "VAR lab ups.status \"OL CHRG\"\n",

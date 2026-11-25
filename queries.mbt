@@ -74,6 +74,19 @@ pub async fn Session::list_vars_utf8(
 }
 
 ///|
+/// Read a PyNUT-style variable map from one complete LIST VAR response.
+pub async fn Session::get_ups_vars(
+  self : Session,
+  ups : String,
+) -> Map[String, String] {
+  let readings : Map[String, String] = Map([])
+  for variable in self.list_vars_utf8(ups) {
+    readings[variable.name] = variable.value
+  }
+  readings
+}
+
+///|
 async fn Session::read_variable_rows(
   self : Session,
   kind : String,

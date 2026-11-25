@@ -45,7 +45,23 @@ The default transport still tries **unverified TLS** and permits plaintext on
 STARTTLS refusal, including configured credentials; `--tls` above requires
 verification. No default/TLS equivalence is inferred from the plaintext tests.
 
+### Read scalar values by name
+
+Use `client.get_ups_vars(ups)` for a single poll or the same method on an open
+`Session` for successive polls. Each call sends one `LIST VAR` and returns a
+fresh `Map[String, String]`, like PyNUT's `GetUPSVars` for ordinary scalar
+readings. Names are case sensitive. An empty value stays present, an absent
+variable has no key, and a repeated name keeps its last listed scalar. The SDK
+decodes NUT escapes and UTF-8 text. A server error such as `DATA-STALE` propagates.
+
+```mbt nocheck
+let readings = session.get_ups_vars("demo")
+let charge = readings.get("battery.charge") // Some("098") or None
+```
+
 ## 中文
+
+从 PyNUT 的 `GetUPSVars` 迁移时，`client.get_ups_vars(ups)` 或 `session.get_ups_vars(ups)` 每轮用一条 `LIST VAR` 返回全新的标量映射。例如读取 `battery.charge` 可得到 `Some("098")`，空值为 `Some("")`，缺少变量为 `None`。
 
 新增 `Client`/`Session::get_all_var_values(ups)`，一次 `LIST VAR` 返回一个 UPS
 的全部变量多值映射。变量名区分大小写，重复名称由最后一行覆盖；值数组保留顺序、

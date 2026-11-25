@@ -226,6 +226,16 @@ pub async fn Client::list_vars_utf8(
 }
 
 ///|
+/// Read the scalar variables of one UPS on a fresh connection.
+pub async fn Client::get_ups_vars(
+  self : Client,
+  ups : String,
+) -> Map[String, String] {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.get_ups_vars(ups))
+}
+
+///|
 /// Read a UTF-8 variable-to-values map with NUT escaping on one connection.
 pub async fn Client::get_all_var_values_utf8(
   self : Client,
