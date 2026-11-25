@@ -52,6 +52,16 @@ def main():
         wanted = [] if duration is None else [b"battery_runtime=" + duration + b"\n"]
         if runtime != wanted or b"".join(line for line in lines if line not in runtime) != expected:
             raise SystemExit(f"Incorrect battery runtime or status flags for {rows!r}")
+    sensors = (b"battery.temperature: -02.50\nambient.2.temperature: 018.125\n"
+               b"ups.temperature: 042.70\nambient.temperature: 0.00\n"
+               b"ambient.3.temperature: 4\nambient.3.temperature: 5\n"
+               b"ambient.4.temperature: unknown\nambient.2.temperature.high: 40\n")
+    output = subprocess.check_output(
+        [status, "--snapshot", "-"], input=b"ups.status: OL\n" + sensors, timeout=5).decode()
+    displayed = [line for line in output.splitlines() if line.endswith(" °C")]
+    if displayed != ["battery.temperature=-02.50 °C", "ambient.2.temperature=018.125 °C",
+                     "ups.temperature=042.70 °C", "ambient.temperature=0.00 °C"]:
+        raise SystemExit(f"Incorrect temperature sources, precision or order: {displayed!r}")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (

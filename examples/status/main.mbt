@@ -10,18 +10,29 @@ fn status_flags(value : String) -> Array[String] {
 }
 
 ///|
-fn snapshot_runtime(text : String) -> String? {
-  let rows = @moonnut.parse_upsc_snapshot(text) catch { _ => return None }
-  match rows.filter(row => row.name == "battery.runtime") {
-    [row] => @moonnut.format_battery_runtime(row.value)
-    _ => None
+fn print_snapshot_readings(rows : Array[@moonnut.Variable]) -> Unit {
+  let counts : Map[String, Int32] = {}
+  for row in rows {
+    counts[row.name] = counts.get(row.name).unwrap_or(0) + 1
+  }
+  for row in rows {
+    if counts[row.name] != 1 {
+      continue
+    }
+    if row.name == "battery.runtime" {
+      if @moonnut.format_battery_runtime(row.value) is Some(duration) {
+        println("battery_runtime=" + duration)
+      }
+    } else if row.temperature_celsius() is Some(_) {
+      println(row.name + "=" + row.value + " °C")
+    }
   }
 }
 
 ///|
 async fn main {
   let args = @env.args()
-  let (raw, runtime) = if args.length() > 1 && args[1] == "--snapshot" {
+  let (raw, rows) = if args.length() > 1 && args[1] == "--snapshot" {
     guard args.length() == 3 else {
       @stdio.stderr.write("Usage: status --snapshot FILE|-\n")
       @env.exit(1)
@@ -45,11 +56,12 @@ async fn main {
       )
       @env.exit(1)
     }
-    (value, snapshot_runtime(text))
+    let rows = @moonnut.parse_upsc_snapshot(text) catch { _ => [] }
+    (value, rows)
   } else if args.length() > 1 {
-    (args[1], None)
+    (args[1], [])
   } else {
-    ("OL CHRG", None)
+    ("OL CHRG", [])
   }
   let flags = status_flags(raw)
   println("raw=" + raw)
@@ -58,9 +70,7 @@ async fn main {
   println("on_battery=" + flags.contains("OB").to_string())
   println("low_battery=" + flags.contains("LB").to_string())
   println("charging=" + flags.contains("CHRG").to_string())
-  if runtime is Some(duration) {
-    println("battery_runtime=" + duration)
-  }
+  print_snapshot_readings(rows)
   println(
     "Illustration only: empty, unknown or stale status is not proof of healthy power.",
   )

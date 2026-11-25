@@ -101,6 +101,10 @@ unknown flags, and reports an error if the row is missing or repeated.
 In a complete listing, one valid `battery.runtime` row also produces a
 `battery_runtime=HH:MM:SS` line. For example, `90061` seconds displays as
 `25:01:01`. Missing, repeated and unreadable estimates leave that line out.
+The same snapshot displays reported UPS, battery and ambient temperatures in
+listing order, including indexed probes such as `ambient.2.temperature=018.125 °C`.
+Each reading keeps its original variable name and precision. A repeated name,
+non-numeric reading or threshold row adds no temperature line.
 
 MoonBit monitoring rules can pass the saved text to
 `@moonnut.status_from_upsc_snapshot(text)`, the same pure function used by the
