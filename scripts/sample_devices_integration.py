@@ -65,9 +65,11 @@ def check(command, *, refresh=False):
                                 f"BEGIN LIST VAR {name}",
                                 f'VAR {name} ups.status "{status}"',
                                 f'VAR {name} battery.charge "{charge}"',
+                                rf'VAR {name} ups.id "{name} \#1"',
                                 f"END LIST VAR {name}",
                             ])
-                            record["values"] = {"ups.status": [status], "battery.charge": [charge]}
+                            record["values"] = {"ups.status": [status], "battery.charge": [charge],
+                                                "ups.id": [f"{name} #1"]}
                         exchange("LIST VAR " + name, reply)
                         expected.append(record)
                 assert incoming.read(1) == b"", "unexpected request after the last round"

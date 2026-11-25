@@ -37,7 +37,7 @@ async fn Service::sample(self : Service, ups : String, retry~ : Bool) -> Json {
     }
   }
   try {
-    fields["values"] = @json.to_json(session.get_all_var_values_cpp(ups))
+    fields["values"] = @json.to_json(session.get_all_var_values_utf8(ups))
   } catch {
     @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
       code == "DRIVER-NOT-CONNECTED" ||

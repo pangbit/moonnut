@@ -33,9 +33,9 @@ def send_values(stream, status, charge):
         "BEGIN LIST VAR rack\n"
         f'VAR rack ups.status "{status}"\n'
         f'VAR rack battery.charge "{charge}"\n'
-        "END LIST VAR rack\n"
+        r'VAR rack ups.id "机房 \#2"' + '\nEND LIST VAR rack\n'
     ).encode())
-    return {"values": {"ups.status": [status], "battery.charge": [charge]}}
+    return {"values": {"ups.status": [status], "battery.charge": [charge], "ups.id": ["机房 #2"]}}
 
 
 def reply(stream, status, charge):

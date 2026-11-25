@@ -24,7 +24,7 @@ async fn main {
           "ups": @json.to_json(ups.name),
         }
         try {
-          let values = session.get_all_var_values_cpp(ups.name)
+          let values = session.get_all_var_values_utf8(ups.name)
           record["values"] = @json.to_json(values)
         } catch {
           @moonnut.NutError::Server(code) if code == "DATA-STALE" ||
