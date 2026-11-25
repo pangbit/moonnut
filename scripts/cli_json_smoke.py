@@ -149,6 +149,25 @@ def check_inventory():
     )
 
 
+def check_selected_inventory():
+    listing = ('BEGIN LIST VAR rack\nVAR rack battery.runtime "60"\nVAR rack ups.status "OL CHRG"\n'
+               'VAR rack ups.contact ""\nEND LIST VAR rack\n')
+    run_case(b"LIST VAR rack\n", listing,
+             ["--inventory", "rack", "ups.status", "ups.contact", "ups.status"],
+             {"ups.contact": {"values": [""], "description": "Site contact", "types": ["RW", "STRING:64"]},
+              "ups.status": {"values": ["OL CHRG"], "description": "UPS status", "types": ["STRING:32"]}},
+             followups=[
+                 (b"GET DESC rack ups.contact\n", 'DESC rack ups.contact "Site contact"\n'),
+                 (b"GET TYPE rack ups.contact\n", "TYPE rack ups.contact RW STRING:64\n"),
+                 (b"GET DESC rack ups.status\n", 'DESC rack ups.status "UPS status"\n'),
+                 (b"GET TYPE rack ups.status\n", "TYPE rack ups.status STRING:32\n"),
+             ])
+    missing = run_case(b"LIST VAR rack\n", listing, ["--inventory", "rack", "ups.status", "battery.voltage"],
+                       success=False)
+    assert missing.returncode == 1 and missing.stdout == ""
+    assert missing.stderr == 'Variable "battery.voltage" was not listed for "rack".\n'
+
+
 def check_inventory_changes():
     for code in ("DATA-STALE", "UNKNOWN-UPS"):
         result = run_case(b"LIST VAR rack\n", f"ERR {code}\n", ["--inventory", "rack"], success=False)
@@ -263,8 +282,9 @@ def main():
     check_variable_options()
     check_device_snapshots()
     check_inventory()
+    check_selected_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (45 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (47 cases)")
 
 
 if __name__ == "__main__":

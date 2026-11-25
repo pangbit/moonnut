@@ -16,8 +16,17 @@ prints one JSON object keyed by variable name. Each entry has the ordered
 `get_all_var_values_utf8`, which decodes NUT escapes while preserving UTF-8
 text, empty strings and numeric spelling. On one connection the
 example reads `LIST VAR`, then `GET DESC` and `GET TYPE` for each name. A failed list or metadata read exits with status 1 and leaves stdout empty.
+To inventory specific variables, put their names immediately after the UPS:
+
+```sh
+moon run --frozen --target native examples/query -- HOST PORT --tls --inventory demo ups.status battery.charge
+```
+
+The example reads `LIST VAR` once and requests metadata only for the distinct
+selected names. A requested name absent from the list exits with status 1 and
+empty stdout before any metadata requests. A listed empty value remains `[""]`.
 The diagnostic identifies the UPS for `LIST VAR` or the variable for `GET DESC`
-and `GET TYPE`, and includes the error code when the server supplies one. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。
+and `GET TYPE`, and includes the error code when the server supplies one. 中文：`--inventory` 一次盘点一台 UPS 的变量值、描述和类型。UPS 名后可以列出要盘点的变量。
 
 ### Read metadata
 

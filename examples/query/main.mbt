@@ -11,7 +11,7 @@ priv enum Operation {
   ServerHelp
   Vars(String)
   VarsUtf8(String)
-  Inventory(String)
+  Inventory(String, Array[String])
   AllVarValues(String, Bool)
   CppAllVarValues(String)
   DeviceSnapshots(Array[String])
@@ -71,7 +71,7 @@ fn usage() -> Unit {
     "--all-values-cpp UPS reads a variable-to-values map using the explicit C++ LIST path.",
   )
   println(
-    "--inventory UPS prints values, descriptions and type flags by variable name as JSON.",
+    "--inventory UPS [VARIABLE...] prints values, descriptions and type flags for the selected variables. Omit names for the complete JSON inventory.",
   )
   println(
     "--multi-values-cpp [UPS...] reads an explicit C++ pipeline and consumes all remaining arguments.",
@@ -155,18 +155,31 @@ fn options_json(
 ///|
 priv suberror InventoryReadError {
   InventoryReadError(String, String, Error)
+  InventoryVariableMissing(String, String)
 }
 
 ///|
 async fn variable_inventory(
   session : @moonnut.Session,
   ups : String,
+  selected : Array[String],
 ) -> @json.Json {
   let values = session.get_all_var_values_utf8(ups) catch {
     error => raise InventoryReadError("LIST VAR", ups, error)
   }
-  let names = values.keys().collect()
+  let names = if selected.is_empty() {
+    values.keys().collect()
+  } else {
+    selected
+  }
   names.sort_by(String::lexical_compare)
+  if !selected.is_empty() {
+    for name in names {
+      guard values.contains(name) else {
+        raise InventoryVariableMissing(ups, name)
+      }
+    }
+  }
   let rows : Map[String, @json.Json] = Map([])
   for name in names {
     let description = session.get_var_description_cpp(ups, name) catch {
@@ -296,9 +309,15 @@ async fn main {
           index += 2
         }
         "--inventory" if !operation_set && index + 1 < args.length() => {
-          operation = Inventory(args[index + 1])
-          operation_set = true
+          let ups = args[index + 1]
           index += 2
+          let selected : Map[String, Unit] = Map([])
+          while index < args.length() && !args[index].has_prefix("--") {
+            selected[args[index]] = ()
+            index += 1
+          }
+          operation = Inventory(ups, selected.keys().collect())
+          operation_set = true
         }
         "--all-values-cpp" if !operation_set && index + 1 < args.length() => {
           operation = CppAllVarValues(args[index + 1])
@@ -469,9 +488,9 @@ async fn main {
       password?=@env.get_env_var("MOONNUT_PASSWORD"),
     )
     match operation {
-      Inventory(ups) => {
+      Inventory(ups, selected) => {
         let result = client.with_session(session => {
-          variable_inventory(session, ups)
+          variable_inventory(session, ups, selected)
         })
         println(result.stringify())
       }
@@ -777,6 +796,14 @@ async fn main {
       }
     }
   } catch {
+    InventoryVariableMissing(ups, name) => {
+      let device = @json.Json::string(ups).stringify()
+      let variable = @json.Json::string(name).stringify()
+      @stdio.stderr.write(
+        "Variable \{variable} was not listed for \{device}.\n",
+      )
+      @env.exit(1)
+    }
     InventoryReadError(stage, name, error) => {
       let reason = match error {
         @moonnut.NutError::Server("VAR-NOT-SUPPORTED") =>
