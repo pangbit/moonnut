@@ -119,6 +119,11 @@ def main():
          ["ups.test.date=17.07.12"]),
         ("ups.test.date: \nups.test.result: Test in progress\n", ["ups.test.result=Test in progress"]),
         ("ups.test.interval: 1209600\n", []),
+        ("battery.date.maintenance: 11/13/24\nbattery.date: 11/14/20\nbattery.mfr.date: 2005/04/02\n",
+         ["battery.date.maintenance=11/13/24", "battery.date=11/14/20", "battery.mfr.date=2005/04/02"]),
+        ("battery.date: 11/14/20\nbattery.date: 11/15/20\nbattery.mfr.date: \n"
+         "battery.date.maintenance: Q2: 2027\n", ["battery.date.maintenance=Q2: 2027"]),
+        ("ups.mfr.date: 10/17/96\nups.test.date: 07/17/12\n", ["ups.test.date=07/17/12"]),
         ("input.frequency: 050.00\ninput.voltage: 0230.50\n",
          ["input.frequency=050.00 Hz", "input.voltage=0230.50 V"]),
         ("input.voltage: 230\ninput.voltage: 231\ninput.frequency: 60.00\n", ["input.frequency=60.00 Hz"]),
@@ -136,7 +141,8 @@ def main():
     ):
         output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
                                          input="ups.status: OL\n" + rows)
-        observed = [line for line in output.splitlines() if line.startswith(("input.", "ups.test.", "ups.load"))]
+        prefixes = ("input.", "ups.test.", "ups.load", "battery.date", "battery.mfr.date")
+        observed = [line for line in output.splitlines() if line.startswith(prefixes)]
         if observed != wanted:
             raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")
     for flags, details, wanted in (

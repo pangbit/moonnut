@@ -167,6 +167,11 @@ The example prints each unique, nonempty value under its NUT name, keeping
 source identifiers such as `02` and vendor reason text verbatim. A preferred
 source or voltage threshold alone supplies neither reading.
 
+For battery service history, the snapshot displays `battery.date` for installation
+or the last replacement, `battery.date.maintenance` for the next replacement or
+maintenance, and `battery.mfr.date` for manufacture. It preserves the text of
+each unique, nonempty field, including the device's date format.
+
 The last reported self-test result and date appear independently, for example
 `ups.test.result=Bad battery pack` and `ups.test.date=07/17/12`. The example
 preserves the device's text for each unique, nonempty field. A listing with
@@ -367,6 +372,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
 `alarm` 取自完整的 `ALARM` 标记；唯一的 `ups.alarm` 行单独显示设备原文，包括空串。
 快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
+设备报告的电池安装或上次更换日期、下次维护或更换日期、制造日期分别显示，保留各字段的原始日期格式。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 快照独立显示电池组实测电压 `battery.voltage` 和标称电压 `battery.voltage.nominal`，以伏特为单位，保留设备原始精度和前导零。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
