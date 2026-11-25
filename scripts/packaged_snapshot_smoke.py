@@ -124,6 +124,26 @@ def main():
                 raise SystemExit(
                     f"Snapshot {index} ({status}): expected {expected!r}, got {result.stdout!r}"
                 )
+        args = ["--named-snapshots"]
+        for ups, detail in (("missing", None), ("literal", "n/a"), ("empty", ""), ("rack", "告警: [A]  ")):
+            sample = app / f"{ups}.txt"
+            sample.write_text("ups.status: OL ALARM\n" + (
+                "" if detail is None else f"ups.alarm: {detail}\n"), encoding="utf-8")
+            args.extend((ups, str(sample)))
+        args.extend(("rack", files[-1]))
+        named = subprocess.check_output(
+            ["moon", "run", "--frozen", "--target", "native", ".", "--", *args],
+            cwd=app, text=True, timeout=60,
+        )
+        alarms = [json.loads(line) for line in named.splitlines()]
+        if alarms != [
+            {"ups": "missing", "event": "ALARM n/a"},
+            {"ups": "literal", "event": "ALARM n/a", "ups.alarm": "n/a"},
+            {"ups": "empty", "event": "ALARM ", "ups.alarm": ""},
+            {"ups": "rack", "event": "ALARM 告警: [A]  ", "ups.alarm": "告警: [A]  "},
+            {"ups": "rack", "event": "NOTALARM"},
+        ]:
+            raise SystemExit(f"Unexpected named alarm details: {alarms!r}")
         print(result.stdout, end="")
 
 

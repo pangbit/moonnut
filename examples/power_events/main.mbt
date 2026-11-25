@@ -107,6 +107,9 @@ fn observe_named(
           fields["input.transfer.reason"] = @json.to_json(reason.value)
         _ => ()
       }
+    } else if event.has_prefix("ALARM ") &&
+      rows.search_by(row => row.name == "ups.alarm") is Some(index) {
+      fields["ups.alarm"] = @json.to_json(rows[index].value)
     }
     @json.Json::object(fields)
   })
