@@ -1,0 +1,1 @@
+[{"ups":"zeta","variables":[{"name":"ups.status","value":"OL CHRG"},{"name":"battery.voltage","value":"001.50"}],"status":"ok"},{"ups":"stale","code":"DATA-STALE","status":"server_error"},{"ups":"absent","code":"UNKNOWN-UPS","status":"server_error"},{"ups":"idle","variables":[],"status":"ok"},{"ups":"alpha","variables":[{"name":"ups.status","value":"OB"}],"status":"ok"}]

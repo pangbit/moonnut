@@ -78,6 +78,37 @@ Run `python3 scripts/packaged_snapshot_smoke.py --archive PATH_TO_ZIP --check-qu
 independent native consumers and exercise the empty selection and saved notification
 frames offline. For live synthetic replies, run `python3 scripts/check_readonly.py` on Linux.
 
+## Replay a saved query export
+
+To inspect one UPS from a saved `query --device-snapshots` JSON array, select
+its recorded name. From the repository root, the supplied export prints
+`ups.status: OL CHRG` and `battery.voltage: 001.50` in that order.
+
+```sh
+python3 scripts/export_upsc_snapshot.py --ups zeta samples/device-snapshots.json
+```
+
+To read the result with a native example, check the export succeeded before
+opening its output. For example, in a fresh temporary file:
+
+```sh
+listing=$(mktemp)
+python3 scripts/export_upsc_snapshot.py --ups zeta samples/device-snapshots.json > "$listing" &&
+  _build/native/debug/build/examples/status/status.exe --snapshot "$listing"
+```
+
+Selection matches the recorded UPS name exactly within this single-service
+export. The file carries no host or port. A completed read with zero variables
+produces an empty listing and exits zero. A missing device, server
+error, interrupted read, timeout or unattempted read exits nonzero with empty
+stdout and a reason on stderr.
+
+For the ordered `{name,value}` array from `query --vars-utf8 UPS --json` or
+`query --snapshot FILE --json`, omit `--ups`. These rows carry no source name.
+Use `-` for stdin. Row order, repeated names, empty values, UTF-8 text and
+numeric spelling survive conversion. Check the producing query's exit status
+when saving an export.
+
 ## 中文
 
 新增 Client/Session 跨 UPS 变量读取：设备名复制、按 UTF-8 字节词典序排序并去重；

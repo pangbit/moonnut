@@ -280,6 +280,9 @@ The decoder uses UTF-8 when no byte order mark identifies UTF-16.
 An empty listing produces `[]`. A read or parse failure exits with status 1
 and leaves stdout empty. Omit `--json` for tab-separated output.
 
+To feed a saved JSON array from the query back into these examples,
+see [Replay a saved query export](pipeline-values.md#replay-a-saved-query-export).
+
 The [power events example](../examples/power_events/main.mbt) prints changes
 in line power, low battery, bypass operation, overload and alarm text. For example,
 changing `ups.alarm` during a continuing `ALARM` produces a new message.
