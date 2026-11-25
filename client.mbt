@@ -284,6 +284,19 @@ pub async fn Client::get_multi_ups_var_values(
 }
 
 ///|
+/// Read ordered per-device outcomes. Empty selections perform no network IO.
+pub async fn Client::read_device_snapshots(
+  self : Client,
+  devices : Array[String],
+) -> Array[DeviceSnapshot] {
+  let queries = snapshot_queries(devices)
+  if queries.is_empty() {
+    return []
+  }
+  self.with_session(session => session.read_snapshot_queries(queries))
+}
+
+///|
 /// Read selected UPS maps on one fresh connection using the explicit C++
 /// pipeline. Empty input stays offline; validate all raw names before connecting.
 /// See Session::get_multi_ups_var_values_cpp for ordering and error boundaries.

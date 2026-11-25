@@ -52,6 +52,27 @@ tries **unverified TLS** and accepts plaintext on STARTTLS refusal, including
 configured credentials; explicit `--tls` above requires certificate verification.
 The tests below use plaintext only and do not establish TLS/default-policy parity.
 
+## Ordered device snapshots
+
+`Client::read_device_snapshots(devices)` and `Session::read_device_snapshots(devices)`
+return one `DeviceSnapshot` per distinct name, in first-requested order. Each read
+finishes before the next request on the same connection. Variable rows keep
+their wire order, UTF-8 text and numeric spelling. Values may change between reads.
+
+| `SnapshotReading` | Meaning |
+| --- | --- |
+| `Variables(rows)` | Complete response. An empty array means the server listed no variables. |
+| `ServerError(code)` | The server reported this code before listing any variables. The next UPS is still queried. |
+| `Incomplete` | EOF or an OS I/O failure interrupted this read. Partial rows are discarded. |
+| `NotAttempted` | The connection was lost during an earlier read, so this UPS was never queried. |
+
+The query example accepts `--device-snapshots UPS...` as its final option and
+prints a JSON array with `ups`, `status`, and either `variables` or `code` when
+available. A completed report exits successfully even if it contains device
+errors. An empty selection returns `[]` offline. Connection setup, timeouts,
+TLS errors, protocol errors and configured limit errors propagate; the CLI exits nonzero
+for these failures. This interface sends no automatic retry.
+
 ## 中文
 
 新增 Client/Session 跨 UPS 变量读取：设备名复制、按 UTF-8 字节词典序排序并去重；

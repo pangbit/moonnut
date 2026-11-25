@@ -2,6 +2,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/stdio",
   "moonbitlang/async/socket",
+  "moonbitlang/async/os_error",
   "moonbitlang/async/tls",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/buffer",

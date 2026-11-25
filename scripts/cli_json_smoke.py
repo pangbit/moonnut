@@ -65,6 +65,35 @@ def check_enum_utf8():
              {"ups": "demo", "name": "ups.mode", "values": choices})
 
 
+def check_device_snapshots():
+    run_case(b'LIST VAR "rack"\n',
+             'BEGIN LIST VAR rack\nVAR rack ups.status "OL CHRG"\n'
+             'VAR rack ups.id "机房"\nEND LIST VAR rack\n',
+             ["--device-snapshots", "rack", "absent", "stale", "idle", "rack"],
+             [{"ups": "rack", "status": "ok", "variables": [
+                 {"name": "ups.status", "value": "OL CHRG"}, {"name": "ups.id", "value": "机房"}]},
+              {"ups": "absent", "status": "server_error", "code": "UNKNOWN-UPS"},
+              {"ups": "stale", "status": "server_error", "code": "DATA-STALE"},
+              {"ups": "idle", "status": "ok", "variables": []}],
+             followups=[(b'LIST VAR "absent"\n', "ERR UNKNOWN-UPS\n"),
+                        (b'LIST VAR "stale"\n', "ERR DATA-STALE\n"),
+                        (b'LIST VAR "idle"\n', "BEGIN LIST VAR idle\nEND LIST VAR idle\n")])
+    run_case(b'LIST VAR "first"\n', 'BEGIN LIST VAR first\nEND LIST VAR first\n',
+             ["--device-snapshots", "first", "interrupted", "later"],
+             [{"ups": "first", "status": "ok", "variables": []},
+              {"ups": "interrupted", "status": "incomplete"},
+              {"ups": "later", "status": "not_attempted"}],
+             followups=[(b'LIST VAR "interrupted"\n',
+                         'BEGIN LIST VAR interrupted\nVAR interrupted ups.status "OL"\n')])
+    # A bound but non-listening port makes any attempted connection fail.
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        result = subprocess.run([str(BINARY), "127.0.0.1", str(unused.getsockname()[1]),
+                                 "--plaintext", "--device-snapshots"],
+                                capture_output=True, text=True, check=True, timeout=5)
+    assert json.loads(result.stdout) == [] and not result.stderr
+
+
 def check_variable_options():
     def read(name, types, value, *, enums=(), ranges=()):
         query = f"demo {name}"
@@ -215,9 +244,10 @@ def main():
     check_rw_utf8()
     check_enum_utf8()
     check_variable_options()
+    check_device_snapshots()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (36 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (39 cases)")
 
 
 if __name__ == "__main__":

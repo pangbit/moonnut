@@ -13,6 +13,7 @@ priv enum Operation {
   Inventory(String)
   AllVarValues(String)
   CppAllVarValues(String)
+  DeviceSnapshots(Array[String])
   MultiUpsValues(Array[String])
   CppMultiUpsValues(Array[String])
   Var(String, String)
@@ -53,7 +54,7 @@ fn usage() -> Unit {
     "--all-values UPS reads a variable-to-values map; --get-values UPS VARIABLE reads one variable; --get-reply TYPE ARG... reads the full token reply and must be the final option. Put --json before --get-reply.",
   )
   println(
-    "--multi-values [UPS...] reads a pipelined device map; it consumes all remaining arguments.",
+    "--multi-values [UPS...] reads a pipelined device map. --device-snapshots [UPS...] reads ordered per-device outcomes. Both consume all remaining arguments.",
   )
   println(
     "--get-values-cpp UPS VARIABLE uses the explicit C++ value parser and raw name construction.",
@@ -73,6 +74,37 @@ fn usage() -> Unit {
   println(
     "--multi-values-cpp [UPS...] reads an explicit C++ pipeline and consumes all remaining arguments.",
   )
+}
+
+///|
+fn variables_json(variables : Array[@moonnut.Variable]) -> Json {
+  @json.Json::array(
+    variables.map(variable => {
+      @json.Json::object({
+        "name": @json.to_json(variable.name),
+        "value": @json.to_json(variable.value),
+      })
+    }),
+  )
+}
+
+///|
+fn device_snapshot_json(row : @moonnut.DeviceSnapshot) -> Json {
+  let fields : Map[String, Json] = { "ups": @json.to_json(row.ups) }
+  let status = match row.reading {
+    Variables(values) => {
+      fields["variables"] = variables_json(values)
+      "ok"
+    }
+    ServerError(code) => {
+      fields["code"] = @json.to_json(code)
+      "server_error"
+    }
+    Incomplete => "incomplete"
+    NotAttempted => "not_attempted"
+  }
+  fields["status"] = @json.to_json(status)
+  @json.Json::object(fields)
 }
 
 ///|
@@ -235,6 +267,11 @@ async fn main {
         }
         "--multi-values-cpp" if !operation_set => {
           operation = CppMultiUpsValues(args[index + 1:].to_owned())
+          operation_set = true
+          index = args.length()
+        }
+        "--device-snapshots" if !operation_set => {
+          operation = DeviceSnapshots(args[index + 1:].to_owned())
           operation_set = true
           index = args.length()
         }
@@ -414,6 +451,17 @@ async fn main {
         println(
           @json.to_json(client.get_multi_ups_var_values_cpp(devices)).stringify(),
         )
+      DeviceSnapshots(devices) => {
+        let snapshots = client.read_device_snapshots(devices) catch {
+          _ => {
+            @stdio.stderr.write("Could not read device snapshots.\n")
+            @env.exit(1)
+          }
+        }
+        println(
+          @json.Json::array(snapshots.map(device_snapshot_json)).stringify(),
+        )
+      }
       MultiUpsValues(devices) => {
         let values = client.get_multi_ups_var_values(devices)
         // A nested object preserves the complete value arrays in either mode.
@@ -507,15 +555,7 @@ async fn main {
           _ => client.list_vars(ups)
         }
         if json_output {
-          let value = @json.Json::array(
-            variables.map(variable => {
-              @json.Json::object({
-                "name": @json.Json::string(variable.name),
-                "value": @json.Json::string(variable.value),
-              })
-            }),
-          )
-          println(value.stringify())
+          println(variables_json(variables).stringify())
         } else {
           for variable in variables {
             println(variable.name + "\t" + variable.value)
