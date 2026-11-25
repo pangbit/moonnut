@@ -9,6 +9,7 @@ priv enum Operation {
   ProtocolVersion
   ServerHelp
   Vars(String)
+  VarsUtf8(String)
   Inventory(String)
   AllVarValues(String)
   CppAllVarValues(String)
@@ -43,7 +44,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -208,8 +209,12 @@ async fn main {
           operation_set = true
           index += 1
         }
-        "--vars" if !operation_set && index + 1 < args.length() => {
-          operation = Vars(args[index + 1])
+        "--vars" | "--vars-utf8" if !operation_set && index + 1 < args.length() => {
+          operation = if args[index] == "--vars-utf8" {
+            VarsUtf8(args[index + 1])
+          } else {
+            Vars(args[index + 1])
+          }
           operation_set = true
           index += 2
         }
@@ -494,8 +499,9 @@ async fn main {
           }
         }
       }
-      Vars(ups) | Writable(ups) | WritableUtf8(ups) => {
+      Vars(ups) | VarsUtf8(ups) | Writable(ups) | WritableUtf8(ups) => {
         let variables = match operation {
+          VarsUtf8(_) => client.list_vars_utf8(ups)
           Writable(_) => client.list_rw(ups)
           WritableUtf8(_) => client.list_rw_utf8(ups)
           _ => client.list_vars(ups)

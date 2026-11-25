@@ -204,12 +204,20 @@ def main():
              'UPS rack-z "Rack Z"\nUPS rack-m "Rack M"\nEND LIST UPS\n',
              ["--ups-names"], ["rack-z", "bench-a", "rack-m"])
     run_case(b"LIST UPS\n", "BEGIN LIST UPS\nEND LIST UPS\n", ["--ups-names"], [])
+    run_case(b'LIST VAR "demo"\n',
+             'BEGIN LIST VAR demo\nVAR demo ups.status "OL CHRG"\n'
+             r'VAR demo device.note "机房 \#2"' + '\nVAR demo battery.voltage "001.50"\n'
+             'VAR demo ups.contact ""\nEND LIST VAR demo\n', ["--vars-utf8", "demo"],
+             [{"name": "ups.status", "value": "OL CHRG"}, {"name": "device.note", "value": "机房 #2"},
+              {"name": "battery.voltage", "value": "001.50"}, {"name": "ups.contact", "value": ""}])
+    run_case(b'LIST VAR "demo"\n', 'BEGIN LIST VAR demo\nEND LIST VAR demo\n',
+             ["--vars-utf8", "demo"], [])
     check_rw_utf8()
     check_enum_utf8()
     check_variable_options()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (34 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (36 cases)")
 
 
 if __name__ == "__main__":

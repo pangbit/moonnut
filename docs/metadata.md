@@ -98,7 +98,10 @@ on this illustrative example alone.
 `session.list_vars_utf8(ups)` and `@moonnut.parse_upsc_snapshot(text)` both return
 `Array[Variable]`. The parser keeps row order, duplicate names, empty values
 and the text after the first `: ` separator. Live reads retain UTF-8 alarm text;
-the C-compatible `list_vars(ups)` filters non-ASCII bytes. A saved UTF-8 file
+the C-compatible `list_vars(ups)` filters non-ASCII bytes. The query example’s
+`--vars-utf8 UPS --json` prints one complete ordered array of `{name,value}`
+rows, retaining empty strings, localized text and numeric spelling from a single
+`LIST VAR`. Without `--json`, it prints tab-separated names and values. A saved UTF-8 file
 may start with a byte order mark. Save stdout from one successful
 `upsc UPS` invocation per file. Use the single-status helper above when only
 `ups.status` matters.
