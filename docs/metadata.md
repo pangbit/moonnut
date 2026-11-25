@@ -98,6 +98,14 @@ moon run examples/status --target native -- --snapshot - < "samples/ups.txt"
 Use `-` to read one complete listing from standard input through EOF, or `./-`
 for a file named `-`. The example reads the single `ups.status: ` row, preserves its value and
 unknown flags, and reports an error if the row is missing or repeated.
+The `alarm` line follows the exact `ALARM` status token. A single
+`ups.alarm` row supplies the device's opaque text, including punctuation
+and brackets. For example, a snapshot can show `alarm=true` with
+`ups.alarm=OVERHEAT [EEPROM Error]`. A recorded empty string prints
+`ups.alarm=`; a missing or repeated row leaves the detail out. A device
+that retains text after clearing the flag shows `alarm=false` alongside
+that text.
+
 In a complete listing, one valid `battery.runtime` row also produces a
 `battery_runtime=HH:MM:SS` line. For example, `90061` seconds displays as
 `25:01:01`. Missing, repeated and unreadable estimates leave that line out.
@@ -175,8 +183,7 @@ whole flag. [Offline notification example](upsmon.md#offline-notification-exampl
 `OL CHRG` means the online and charging flags are present together. `OB LB` means
 on-battery and low-battery flags are present together. The example splits the
 space-separated value, tests exact case-sensitive tokens and keeps the raw value
-and unknown tokens. `NOL` must not accidentally match `OL`. It demonstrates four
-common flags, not a complete alarm interpreter. Empty, unknown, contradictory or
+and unknown tokens. `NOL` must not accidentally match `OL`. It demonstrates a selection of common flags. Empty, unknown, contradictory or
 stale data must not be treated as healthy power, and absence of `LB` does not
 prove battery health. Production monitoring must handle query failure, freshness,
 other status flags and `ups.alarm` separately. Never base a power-control policy
@@ -332,6 +339,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
+`alarm` 取自完整的 `ALARM` 标记；唯一的 `ups.alarm` 行单独显示设备原文，包括空串。
 快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。

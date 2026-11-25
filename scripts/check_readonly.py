@@ -139,6 +139,19 @@ def main():
         observed = [line for line in output.splitlines() if line.startswith(("input.", "ups.test.", "ups.load"))]
         if observed != wanted:
             raise SystemExit(f"Incorrect status snapshot detail: {observed!r}")
+    for flags, details, wanted in (
+        ("OL ALARM", ["温度: [A] [B]"], ["alarm=true", "ups.alarm=温度: [A] [B]"]),
+        ("OL ALARM", [""], ["alarm=true", "ups.alarm="]),
+        ("OL ALARM", [], ["alarm=true"]),
+        ("OL ALARM", ["A", "B"], ["alarm=true"]),
+        ("OL", ["Retained: check log"], ["alarm=false", "ups.alarm=Retained: check log"]),
+        ("OL XALARM", [], ["alarm=false"]),
+    ):
+        sample = f"ups.status: {flags}\n" + "".join(f"ups.alarm: {value}\n" for value in details)
+        output = subprocess.check_output([status, "--snapshot", "-"], input=sample, text=True, timeout=5)
+        actual = [line for line in output.splitlines() if line.startswith(("alarm=", "ups.alarm="))]
+        if actual != wanted:
+            raise SystemExit(f"Incorrect alarm flag or detail: {actual!r}")
     for flags, reports, charging in (
         ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
         ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),

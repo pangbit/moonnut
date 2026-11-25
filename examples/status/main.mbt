@@ -34,7 +34,9 @@ fn print_snapshot_readings(
     if readings[row.name] is None {
       continue
     }
-    if row.name == "battery.runtime" {
+    if row.name == "ups.alarm" {
+      println(row.name + "=" + row.value)
+    } else if row.name == "battery.runtime" {
       if @moonnut.format_battery_runtime(row.value) is Some(duration) {
         println("battery_runtime=" + duration)
       }
@@ -118,6 +120,7 @@ async fn main {
   println("online=" + flags.contains("OL").to_string())
   println("on_battery=" + flags.contains("OB").to_string())
   println("low_battery=" + flags.contains("LB").to_string())
+  println("alarm=" + flags.contains("ALARM").to_string())
   print_snapshot_readings(rows, flags.contains("CHRG"))
   println(
     "Illustration only: empty, unknown or stale status is not proof of healthy power.",
