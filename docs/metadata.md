@@ -354,6 +354,10 @@ event includes `ups.alarm` whenever that sample contains the detail row, even
 if the value is empty or the literal `n/a`. A missing row leaves the field out.
 `NOTALARM` also omits the detail.
 
+A named regulation event includes `input.voltage` when that sample has one
+numeric reading under that exact name. Both events from a direct `BOOST` to
+`TRIM` switch carry the new sample’s reading, including its original precision.
+
 ```jsonl
 {"ups":"alpha","event":"ONBATT"}
 {"ups":"beta","event":"ONBATT"}
@@ -434,5 +438,6 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
 当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
 每台设备独立去重。两台设备先后转为电池供电时，会分别输出带设备名的 `ONBATT`。
+具名升降压事件可携带同一设备、同一帧的实测 `input.voltage`，保留小数位和前导零。
 触发 `ONBATT` 的同一份清单如果含唯一且非空的 `input.transfer.reason`，该设备的 JSON 事件也会保留其原文。
 具名告警事件若读到 `ups.alarm` 就包含同名 JSON 字段，保留空串和字面值 `n/a`；缺少正文或收到 `NOTALARM` 时省略该字段。

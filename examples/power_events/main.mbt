@@ -139,6 +139,12 @@ fn observe_named(
           fields["input.transfer.reason"] = @json.to_json(reason.value)
         _ => ()
       }
+    } else if event is ("TRIM" | "NOTTRIM" | "BOOST" | "NOTBOOST") {
+      match rows.filter(row => row.name == "input.voltage") {
+        [row] if row.input_line_reading() is Some(Volts(_)) =>
+          fields["input.voltage"] = @json.to_json(row.value)
+        _ => ()
+      }
     } else if event.has_prefix("ALARM ") &&
       rows.search_by(row => row.name == "ups.alarm") is Some(index) {
       fields["ups.alarm"] = @json.to_json(rows[index].value)

@@ -88,6 +88,36 @@ def check_bypass(binary):
         1, "BYPASS\nNOTBYPASS\n", "Sample 3 of 6: DATA-STALE\n")
 
 
+def named_events(binary, samples):
+    with tempfile.TemporaryDirectory() as tmp:
+        args = [binary, "--named-snapshots"]
+        for index, (ups, snapshot) in enumerate(samples):
+            path = Path(tmp) / f"sample-{index}.txt"
+            path.write_text(snapshot, encoding="utf-8")
+            args.extend((ups, path))
+        result = subprocess.run(args, capture_output=True, text=True, timeout=6, check=True)
+    assert result.stderr == ""
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def check_named_regulation(binary):
+    samples = [
+        ("a", "ups.status: OL BOOST\ninput.voltage: 0198.50\n"),
+        ("b", "ups.status: OL TRIM\ninput.voltage.nominal: 240\n"),
+        ("a", "ups.status: OL BOOST\ninput.voltage: 199\n"),
+        ("b", "ups.status: OL\ninput.voltage: 225\ninput.voltage: 230\n"),
+        ("a", "ups.status: OL TRIM\ninput.voltage: 253.00\n"),
+        ("a", "ups.status: OL\ninput.voltage: unavailable\n"),
+    ]
+    assert named_events(binary, samples) == [
+        {"ups": "a", "event": "BOOST", "input.voltage": "0198.50"},
+        {"ups": "b", "event": "TRIM"}, {"ups": "b", "event": "NOTTRIM"},
+        {"ups": "a", "event": "NOTBOOST", "input.voltage": "253.00"},
+        {"ups": "a", "event": "TRIM", "input.voltage": "253.00"},
+        {"ups": "a", "event": "NOTTRIM"},
+    ]
+
+
 def check_named_transfers(binary):
     reason = '输入: "A"'
     frames = [
@@ -96,17 +126,9 @@ def check_named_transfers(binary):
         ("a", "OB", ["updated reason"]), ("a", "OL", [reason]),
         ("b", "OL", []), ("a", "OB LB", ["first", "second"]), ("b", "OB", [""]),
     ]
-    with tempfile.TemporaryDirectory() as tmp:
-        args = [binary, "--named-snapshots"]
-        for index, (ups, status, reasons) in enumerate(frames):
-            path = Path(tmp) / f"sample-{index}.txt"
-            sample = f"ups.status: {status}\n" + "".join(
-                f"input.transfer.reason: {value}\n" for value in reasons)
-            path.write_text(sample, encoding="utf-8")
-            args.extend((ups, path))
-        result = subprocess.run(args, capture_output=True, text=True, timeout=6, check=True)
-    assert result.stderr == ""
-    assert [json.loads(line) for line in result.stdout.splitlines()] == [
+    samples = [(ups, f"ups.status: {status}\n" + "".join(f"input.transfer.reason: {v}\n" for v in reasons))
+               for ups, status, reasons in frames]
+    assert named_events(binary, samples) == [
         {"ups": "a", "event": "ONBATT", "input.transfer.reason": reason},
         {"ups": "b", "event": "ONBATT"}, {"ups": "a", "event": "ONLINE"},
         {"ups": "b", "event": "ONLINE"}, {"ups": "a", "event": "ONBATT"},
@@ -150,9 +172,11 @@ if __name__ == "__main__":
         ("OL ALARM", ""), ("OL", None),
     ], "ALARM n/a\nALARM Input: low\nALARM \nNOTALARM\n")
     check_named_transfers(binary)
+    check_named_regulation(binary)
     check_overload(binary)
     check_bypass(binary)
     check_regulation(binary)
+    print("Passed: named regulation events retain only their own sample's measured input voltage.")
     print("Passed: regulation changes, direct switches and repeats across a stale sample.")
     print("Passed: bypass transitions survived a stale sample and ignored voltage alone.")
     print("Passed: one reported overload and one clear across repeated and stale samples.")
