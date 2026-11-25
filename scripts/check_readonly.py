@@ -32,6 +32,8 @@ def main():
         for options in ([], ["--partial-list"]):
             run(sys.executable, "scripts/sample_services_integration.py", *options,
                 binaries / "examples/sample_services/sample_services.exe")
+        run(sys.executable, "scripts/power_events_integration.py",
+            binaries / "examples/power_events/power_events.exe")
         run(sys.executable, "scripts/packaged_snapshot_smoke.py")
 
 

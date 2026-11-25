@@ -28,6 +28,15 @@ python3 scripts/packaged_snapshot_smoke.py --archive /path/to/pangbit-moonnut-0.
 The package consumer imports the library from the extracted ZIP.
 [Using your own saved samples](metadata.md#run-one-rule-on-live-and-saved-samples)
 
+To compare live and saved alarm text, run the power events example against five
+local samples. Two distinct UTF-8 alarms, a repeated sample and the final clear
+produce the same three messages over loopback and from saved files.
+
+```sh
+moon build --frozen --target native examples/power_events
+python3 scripts/power_events_integration.py _build/native/debug/build/examples/power_events/power_events.exe
+```
+
 ## Sample devices on one connection
 
 The sample reports each UPS separately while another driver is unavailable.
@@ -53,7 +62,7 @@ healthy service keeps its connection and returns a sample in every round, and
 that the disconnected service resumes on a new connection after `retry`.
 The standard check also drops the first connection after one variable row. Its
 incomplete list produces an error for that sample, while the peer supplies its
-complete values. Run the second command below to start with one service offline.
+complete values. Use `--offline-at-start` to start with one service offline.
 
 ```sh
 moon build --frozen --target native examples/sample_services

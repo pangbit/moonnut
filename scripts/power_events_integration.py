@@ -1,0 +1,69 @@
+"""Compare live and saved power events for the same five synthetic UPS samples."""
+
+import argparse
+from contextlib import ExitStack
+from pathlib import Path
+import subprocess
+import tempfile
+
+from sample_services_integration import accept, bind_endpoint
+
+
+FRAMES = [
+    ("OL", None),
+    ("OL ALARM", "温度偏高"),
+    ("OL ALARM", "温度偏高"),
+    ("OL ALARM", "输入异常"),
+    ("OL", None),
+]
+EXPECTED = "ALARM 温度偏高\nALARM 输入异常\nNOTALARM\n"
+
+
+def check(binary):
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        files = []
+        listings = []
+        for index, (status, alarm) in enumerate(FRAMES, 1):
+            rows = [("ups.status", status)]
+            if alarm is not None:
+                rows.append(("ups.alarm", alarm))
+            path = Path(tmp) / f"sample-{index}.txt"
+            path.write_text("".join(f"{key}: {value}\r\n" for key, value in rows),
+                            encoding="utf-8-sig")
+            files.append(path)
+            listings.append("BEGIN LIST VAR demo\n" +
+                            "".join(f'VAR demo {key} "{value}"\n' for key, value in rows) +
+                            "END LIST VAR demo\n")
+
+        saved = subprocess.run([binary, "--snapshots", *files], capture_output=True,
+                               text=True, timeout=6, check=True)
+        assert (saved.stdout, saved.stderr) == (EXPECTED, ""), (saved.stdout, saved.stderr)
+
+        listener = bind_endpoint(stack)
+        listener.listen(1)
+        address = f"127.0.0.1:{listener.getsockname()[1]}"
+        process = subprocess.Popen([binary, "--live", address, "demo", str(len(listings))],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)
+        try:
+            conn, stream = accept(stack, listener)
+            assert stream.readline() == b"STARTTLS\n"
+            conn.sendall(b"ERR FEATURE-NOT-SUPPORTED\n")
+            for listing in listings:
+                request = stream.readline()
+                assert request == b'LIST VAR "demo"\n', request
+                conn.sendall(listing.encode("utf-8"))
+            assert stream.read(1) == b"", "unexpected request after last sample"
+            out, err = process.communicate(timeout=6)
+            assert (process.returncode, out, err) == (0, saved.stdout, ""), (out, err)
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="path to the native power_events executable")
+    check(parser.parse_args().binary.resolve(strict=True))
+    print("Passed: live and saved readings produced the same three alarm events in five samples.")
