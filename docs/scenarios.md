@@ -16,7 +16,7 @@ tests, and exercises the following public entry points.
 | --- | --- |
 | Inspect choices before migrating a variable | `upsrw -l` reads the current value and prints two enum choices and two separate numeric ranges. The active choice or range has a `SELECTED` marker. Each row reaches the terminal before the peer sends the next one. |
 | Keep a shared log for two devices | Foreground `upslog` reports the configured path when its parent directory is missing. Once the fixture creates the directory, the logger appends a sample for each device. In a separate four-round run, one device disconnects briefly. Only that device gets a missing value, its next read recovers, and both devices continue in the same process. |
-| Apply one power rule to saved readings | An application outside the source tree builds against the local ZIP and reads four saved `upsc` listings. It prints `ONBATT`, `LOWBATT` and `ONLINE` on separate lines. Replaying the same battery sample twice emits one transition. |
+| Apply one power rule to saved readings | An application outside the source tree builds against the local ZIP and checks the output after each of five saved `upsc` listings. It prints `ONBATT`, `LOWBATT` and `ONLINE` on separate lines. Replaying the same battery sample twice emits one transition. |
 
 To check a specific package, keep its ZIP outside the checkout. Use the same
 toolchain and dependency cache as the checkout, and run:

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -22,7 +23,8 @@ def main():
         if archive is None:
             build = work / "pack"
             subprocess.run(
-                ["moon", "package", "--frozen", "--target-dir", str(build)], cwd=ROOT, check=True
+                ["moon", "package", "--frozen", "--target-dir", str(build)],
+                cwd=ROOT, stdout=sys.stderr, check=True,
             )
             archive, = (build / "publish").glob("pangbit-moonnut-*.zip")
         sdk = work / "sdk"
@@ -43,18 +45,30 @@ def main():
         # Keep the downstream build frozen while resolving MoonNUT only from the ZIP.
         dep = Path(".mooncakes/moonbitlang/async")
         shutil.copytree(ROOT / dep, work / dep)
-        subprocess.run(["moon", "work", "init", "sdk", "app"], cwd=work, check=True)
+        subprocess.run(["moon", "work", "init", "sdk", "app"], cwd=work, stdout=sys.stderr, check=True)
 
-        (app / "online.txt").write_text("ups.status: OL CHRG\n")
-        (app / "battery.txt").write_text("ups.status: OB LB\n")
-        result = subprocess.run(
-            ["moon", "run", "--frozen", "--target", "native", ".", "--", "--snapshots",
-             "online.txt", "battery.txt", "battery.txt", "online.txt"],
-            cwd=app, stdout=subprocess.PIPE, text=True, check=True
+        frames = (
+            ("OL CHRG", ""),
+            ("OB", "ONBATT\n"),
+            ("OB LB", "LOWBATT\n"),
+            ("OB LB", ""),
+            ("OL CHRG", "ONLINE\n"),
         )
-        expected = "ONBATT\nLOWBATT\nONLINE\n"
-        if result.stdout != expected:
-            raise SystemExit(f"Unexpected power events: {result.stdout!r}")
+        files = []
+        expected = ""
+        for index, (status, added) in enumerate(frames, 1):
+            name = f"sample-{index}.txt"
+            (app / name).write_text(f"ups.status: {status}\n")
+            files.append(name)
+            expected += added
+            result = subprocess.run(
+                ["moon", "run", "--frozen", "--target", "native", ".", "--", "--snapshots", *files],
+                cwd=app, stdout=subprocess.PIPE, text=True, check=True,
+            )
+            if result.stdout != expected:
+                raise SystemExit(
+                    f"Snapshot {index} ({status}): expected {expected!r}, got {result.stdout!r}"
+                )
         print(result.stdout, end="")
 
 
