@@ -1,4 +1,28 @@
 ///|
+test "load percentages retain the reported UPS or ePDU input source" {
+  for
+    (name, raw, expected) in [
+      ("ups.load", "023.4", Some(23.4)),
+      ("ups.load", "105.00", Some(105.0)),
+      ("input.load", "025", Some(25.0)),
+      ("input.L1.load", "018.0", Some(18.0)),
+      ("input.L2.load", "0.00", Some(0.0)),
+      ("input.L3.load", "021", Some(21.0)),
+      ("ups.load.high", "90", None),
+      ("output.L1.power.percent", "38", None),
+      ("ups.power", "500", None),
+      ("ups.power.nominal", "1000", None),
+      ("input.load", "-1", None),
+      ("ups.load", "unavailable", None),
+      ("ups.load", "NaN", None),
+    ] {
+    let row : @moonnut.Variable = { name, value: raw, }
+    assert_eq(row.load_percent(), expected)
+    assert_eq(row.value, raw)
+  }
+}
+
+///|
 test "input line readings keep measured voltage and frequency distinct" {
   for
     (name, raw, expected) in [

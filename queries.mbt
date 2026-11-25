@@ -39,6 +39,17 @@ fn Variable::finite_number(self : Variable) -> Double? {
 }
 
 ///|
+/// Read reported load as a percent of capacity for the UPS or an ePDU input.
+/// A phase-qualified row describes only that phase. Values may exceed 100.
+pub fn Variable::load_percent(self : Variable) -> Double? {
+  guard self.name is ("ups.load" | "input.load" | "input.L1.load" | "input.L2.load" | "input.L3.load") else {
+    return None
+  }
+  guard self.finite_number() is Some(value) && value >= 0.0 else { return None }
+  Some(value)
+}
+
+///|
 /// Measured voltage or frequency for an input line.
 #derive(Eq, @debug.Debug)
 pub(all) enum InputLineReading {

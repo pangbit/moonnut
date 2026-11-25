@@ -110,6 +110,13 @@ For example, `input.bypass.L1-L2.voltage` identifies a different feed from
 `input.L1-L2.voltage`. Keep `row.name` with the value and unit when recording
 either. `row.value` retains the device’s decimal spelling.
 
+Use `row.load_percent()` for the percent of capacity reported by `ups.load`,
+`input.load` or the three ePDU inputs `input.L1.load` through `input.L3.load`.
+For example, `ups.load: 023.4` yields `Some(23.4)`. A reported value above
+100 is preserved. Keep `row.name` and `row.value` to identify the source and
+its original precision. `ups.load.high` is a configuration threshold.
+The overload indication is the `OVER` token in `ups.status`.
+
 For a power meter, call `row.power_reading()` on the same live or saved variable
 rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent
 power. NUT's ePDU sample reports both `outlet.4.realpower: 28.00` and
