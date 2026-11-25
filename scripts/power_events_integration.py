@@ -62,6 +62,19 @@ def check_overload(binary):
     assert run_live(binary, frames) == (1, "OVER\nNOTOVER\n", "Sample 3 of 6: DATA-STALE\n")
 
 
+def check_bypass(binary):
+    def listing(status):
+        return ("BEGIN LIST VAR demo\n"
+                f'VAR demo ups.status "{status}"\n'
+                'VAR demo input.bypass.voltage "230.0"\n'
+                "END LIST VAR demo\n")
+
+    active, normal = listing("OL BYPASS"), listing("OL")
+    frames = [normal, active, "ERR DATA-STALE\n", active, normal, normal]
+    assert run_live(binary, frames) == (
+        1, "BYPASS\nNOTBYPASS\n", "Sample 3 of 6: DATA-STALE\n")
+
+
 def check_named_transfers(binary):
     reason = '输入: "A"'
     frames = [
@@ -125,6 +138,8 @@ if __name__ == "__main__":
     ], "ALARM n/a\nALARM Input: low\nALARM \nNOTALARM\n")
     check_named_transfers(binary)
     check_overload(binary)
+    check_bypass(binary)
+    print("Passed: bypass transitions survived a stale sample and ignored voltage alone.")
     print("Passed: one reported overload and one clear across repeated and stale samples.")
     print("Passed: missing then empty alarm text stayed silent until a detail changed.")
     print("Passed: named ONBATT events used only their own sample's transfer reason.")

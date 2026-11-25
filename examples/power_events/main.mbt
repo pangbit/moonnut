@@ -2,6 +2,7 @@
 priv struct Watch {
   mut on_battery : Bool?
   mut low : Bool
+  mut on_bypass : Bool
   mut overloaded : Bool
   mut alarm : Bool
   mut alarm_text : String
@@ -12,6 +13,7 @@ fn Watch::new() -> Watch {
   {
     on_battery: None,
     low: false,
+    on_bypass: false,
     overloaded: false,
     alarm: false,
     alarm_text: "",
@@ -43,6 +45,10 @@ fn Watch::observe(
     fail("missing or empty ups.status")
   }
   let events = []
+  let bypass = @moonnut.str_contains_token(raw, "BYPASS")
+  if self.on_bypass && !bypass {
+    events.push("NOTBYPASS")
+  }
   let alarm = @moonnut.str_contains_token(raw, "ALARM")
   if self.alarm && !alarm {
     events.push("NOTALARM")
@@ -63,6 +69,10 @@ fn Watch::observe(
     events.push("LOWBATT")
   }
   self.low = low
+  if bypass && !self.on_bypass {
+    events.push("BYPASS")
+  }
+  self.on_bypass = bypass
   if alarm {
     if !self.alarm || (alarm_text is Some(text) && self.alarm_text != text) {
       events.push("ALARM " + alarm_text.unwrap_or("n/a"))
