@@ -92,7 +92,8 @@ moon run examples/status --target native -- "OL FUTURE"
 ```
 
 For a migration from NUT, save the successful standard output of a single
-`upsc UPS` variable listing. The same interpreter can read the saved file locally.
+`upsc UPS` variable listing. The same interpreter can read the saved file locally. The repository includes a
+synthetic online reading in `samples/ups.txt` for the commands below.
 
 ```sh
 moon run examples/status --target native -- --snapshot "samples/ups.txt"
@@ -262,7 +263,7 @@ To read one variable as with `upsc UPS VARIABLE`, append its name after the file
 moon run --frozen --target native examples/query -- --snapshot samples/ups.txt battery.voltage
 ```
 
-This prints the recorded value and a newline. Add `--json` for one `{name,value}`
+With the supplied sample this prints `026.40` and a newline. Add `--json` for one `{name,value}`
 object. Names match without regard to ASCII case. A missing or repeated match
 exits with status 1 and empty stdout. A recorded empty value prints a blank line.
 
@@ -304,6 +305,17 @@ example, `OL BOOST` followed by `OL TRIM` emits `NOTBOOST` then `TRIM` on the
 second sample. Repeated states stay silent. Voltage readings alone do not emit
 regulation events.
 
+From the source root, replay the supplied readings in order. Reuse the low-battery
+file for an unchanged poll and the online file for recovery.
+
+```sh
+moon run --frozen --target native examples/power_events -- --snapshots \
+  samples/ups.txt samples/on-battery.txt samples/low-battery.txt \
+  samples/low-battery.txt samples/ups.txt
+```
+
+The five polls print `ONBATT`, `LOWBATT` and `ONLINE`, one event per line.
+
 To use the current candidate ZIP in an independent native application, put the
 ZIP in an empty directory and run the following there.
 
@@ -323,8 +335,9 @@ EOF
 moon work init sdk app
 cd app
 printf 'ups.status: OL CHRG\n' > online.txt
-printf 'ups.status: OB LB\n' > battery.txt
-moon run --target native . -- --snapshots online.txt battery.txt battery.txt online.txt
+printf 'ups.status: OB\n' > battery.txt
+printf 'ups.status: OB LB\n' > low.txt
+moon run --target native . -- --snapshots online.txt battery.txt low.txt low.txt online.txt
 ```
 
 Expected output, one event per line, is `ONBATT`, `LOWBATT`, `ONLINE`.
@@ -406,6 +419,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 
 ### 按多个标记解释状态
 
+源码包含三份合成 `upsc` 清单。用 `samples/ups.txt` 查询 `battery.voltage` 可得到 `026.40`；按上面的五帧顺序回放时，重复的低电量采样保持静默。
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。

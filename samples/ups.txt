@@ -1,0 +1,3 @@
+battery.charge: 95
+battery.voltage: 026.40
+ups.status: OL CHRG

@@ -1,0 +1,3 @@
+battery.charge: 12
+battery.voltage: 022.80
+ups.status: OB LB DISCHRG
