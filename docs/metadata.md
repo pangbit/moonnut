@@ -172,6 +172,12 @@ The last reported self-test result and date appear independently, for example
 preserves the device's text for each unique, nonempty field. A listing with
 only `ups.test.interval` supplies the test interval and leaves both fields absent.
 
+The status example displays measured and nominal battery pack voltage under
+their original names. A listing can report `battery.voltage=24.84 V` and
+`battery.voltage.nominal=024 V`. If the device reports only the nominal
+voltage, only that line appears. Cell-level extrema and pack thresholds
+supply neither reading.
+
 A snapshot may report both `battery.charge=019.50 %` and
 `battery.charge.approx=<85`. The estimate keeps the device's original text,
 including any inequality or percent sign. The separate `battery.charge.low`,
@@ -362,6 +368,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 `alarm` 取自完整的 `ALARM` 标记；唯一的 `ups.alarm` 行单独显示设备原文，包括空串。
 快照按探头原名显示相对湿度，例如 `ambient.2.humidity=041.50 %RH`。每个探头的 `name` 和 `present` 字段独立显示，即使该探头没有湿度读数。
 快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
+快照独立显示电池组实测电压 `battery.voltage` 和标称电压 `battery.voltage.nominal`，以伏特为单位，保留设备原始精度和前导零。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
 单个插座的 ID、名称、描述和供电状态按变量名中的插座编号分组。两个插座可以报告相同 ID，零瓦也可能是开启状态。
 负载百分比按 `ups.load`、`input.load` 或具体输入相位的原名显示，保留设备的小数位。过载指示来自 `ups.status` 的 `OVER` 标记。

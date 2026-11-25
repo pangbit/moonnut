@@ -58,6 +58,8 @@ fn print_snapshot_readings(
         _ => row.value + " %"
       }
       println(row.name + "=" + value)
+    } else if row.battery_voltage_reading() is Some(_) {
+      println(row.name + "=" + row.value + " V")
     } else if row.load_percent() is Some(_) {
       println(row.name + "=" + row.value + " %")
     } else if row.input_line_reading() is Some(reading) {

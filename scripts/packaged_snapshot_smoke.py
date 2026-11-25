@@ -60,12 +60,14 @@ def main():
             input=("ups.status: OL\nups.test.result: 更换电池: B\nups.test.date: 07/17/12\n"
                    "outlet.4.status: off\noutlet.2.id: 2\noutlet.4.id: 2\noutlet.2.desc: 机柜: A\n"
                    "outlet.2.status: on\noutlet.count: 4.00\noutlet.0.status: on\n"
-                   "outlet.4.current: 00.19\noutlet.4.current.maximum: 0.56\n"),
+                   "outlet.4.current: 00.19\noutlet.4.current.maximum: 0.56\n"
+                   "battery.voltage.nominal: 024\nbattery.voltage.cell.max: 3.44\nbattery.voltage: 24.84\n"),
         )
         readings = [line for line in status_output.splitlines()
-                    if line.startswith(("low_battery=", "ups.test.", "outlet."))]
+                    if line.startswith(("low_battery=", "ups.test.", "outlet.", "battery.voltage"))]
         if readings != ["low_battery=false", "ups.test.result=更换电池: B", "ups.test.date=07/17/12",
-                        "outlet.4.current=00.19 A", "outlet.4.id=2", "outlet.4.status=off", "outlet.2.id=2",
+                        "outlet.4.current=00.19 A", "battery.voltage.nominal=024 V", "battery.voltage=24.84 V",
+                        "outlet.4.id=2", "outlet.4.status=off", "outlet.2.id=2",
                         "outlet.2.desc=机柜: A", "outlet.2.status=on"]:
             raise SystemExit(f"Unexpected packaged status readings: {readings!r}")
         if args.check_query:
