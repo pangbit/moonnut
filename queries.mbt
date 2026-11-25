@@ -330,6 +330,12 @@ pub(all) struct VariableOptions {
 }
 
 ///|
+pub extend VariableOptions with Eq::{equal, not_equal}
+
+///|
+pub extend VariableOptions with @debug.Debug::{to_repr}
+
+///|
 /// Read TYPE and VAR, then only the option lists advertised for this variable.
 /// Values and range endpoints retain their spelling. The server can change
 /// between requests. A failed request propagates without a partial result.

@@ -198,6 +198,32 @@ async test "cancelled persistent request closes the stream without replay" {
 }
 
 ///|
+async test "variable options can be read after a complete stale reply" {
+  session_fixture(
+    [
+      ("GET TYPE demo ups.mode", "TYPE demo ups.mode RW ENUM"),
+      ("GET VAR demo ups.mode", "VAR demo ups.mode eco"),
+      ("LIST ENUM \"demo\" \"ups.mode\"", "ERR DATA-STALE"),
+      ("GET TYPE demo battery.voltage", "TYPE demo battery.voltage NUMBER"),
+      ("GET VAR demo battery.voltage", "VAR demo battery.voltage 001.50"),
+    ],
+    session => {
+      expect_session_error(
+        () => ignore(session.get_variable_options("demo", "ups.mode")),
+        "DATA-STALE",
+      )
+      let options = session.get_variable_options("demo", "battery.voltage")
+      assert_eq(options, {
+        value: "001.50",
+        types: ["NUMBER"],
+        enum_values: [],
+        ranges: [],
+      })
+    },
+  )
+}
+
+///|
 async test "incomplete list closes a persistent session" {
   session_fixture(
     [("LIST UPS", "BEGIN LIST UPS\nUPS demo name\nERR DATA-STALE")],

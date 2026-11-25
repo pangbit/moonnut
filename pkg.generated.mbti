@@ -313,6 +313,9 @@ pub(all) struct VariableOptions {
   enum_values : Array[String]
   ranges : Array[VariableRange]
 }
+pub fn VariableOptions::equal(Self, Self) -> Bool
+pub fn VariableOptions::not_equal(Self, Self) -> Bool
+pub fn VariableOptions::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VariableRange {
