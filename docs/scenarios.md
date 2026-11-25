@@ -9,6 +9,10 @@ moon update
 python3 scripts/check_readonly.py
 ```
 
+When the checkout is shared across operating systems, select a build directory
+per platform with `--target-dir PATH`. Use `--skip-package` when running the
+ZIP consumer separately with `scripts/packaged_snapshot_smoke.py --archive PATH`.
+
 The script checks and builds the native packages, runs the saved-listing parser
 tests, and exercises the following public entry points.
 

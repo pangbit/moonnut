@@ -1,5 +1,6 @@
 """Run the native checks and three read-only user scenarios on Linux."""
 
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -14,10 +15,18 @@ def run(*args):
 
 
 def main():
-    run("moon", "check", "--target", "native")
-    run("moon", "build", "--frozen", "--target", "native")
-    run("moon", "test", "--frozen", "--target", "native", "snapshot_test.mbt")
-    binaries = ROOT / "_build/native/debug/build"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target-dir", type=Path, default=ROOT / "_build",
+                        help="native build directory (default: the checkout's _build)")
+    parser.add_argument("--skip-package", action="store_true",
+                        help="run checkout checks only when testing the package separately")
+    args = parser.parse_args()
+    target = args.target_dir.resolve()
+    native = ["--target", "native", "--target-dir", target]
+    run("moon", "check", *native)
+    run("moon", "build", "--frozen", *native)
+    run("moon", "test", "--frozen", *native, "snapshot_test.mbt")
+    binaries = target / "native/debug/build"
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for script, tool, extra in (
@@ -34,7 +43,8 @@ def main():
                 binaries / "examples/sample_services/sample_services.exe")
         run(sys.executable, "scripts/power_events_integration.py",
             binaries / "examples/power_events/power_events.exe")
-        run(sys.executable, "scripts/packaged_snapshot_smoke.py")
+        if not args.skip_package:
+            run(sys.executable, "scripts/packaged_snapshot_smoke.py")
 
 
 if __name__ == "__main__":
