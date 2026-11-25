@@ -42,6 +42,21 @@ python3 scripts/sample_devices_integration.py --refresh _build/native/debug/buil
 
 单连接采样示例逐台输出读数或错误；`--refresh` 每轮刷新设备列表。
 
+## Read the same UPS name on two services
+
+The sample reads two loopback endpoints and labels results by service and UPS
+name. Send `poll` on stdin for a sample or `retry` to reopen a failed session.
+Each loopback connection attempt has a one-second deadline. EOF ends the example. These fixtures run it with one service disconnecting or
+initially offline.
+
+```sh
+moon build --frozen --target native examples/sample_services
+python3 scripts/sample_services_integration.py _build/native/debug/build/examples/sample_services/sample_services.exe
+python3 scripts/sample_services_integration.py --offline-at-start _build/native/debug/build/examples/sample_services/sample_services.exe
+```
+
+两端可以使用同一 UPS 名称。通过标准输入显式重连，健康端继续使用原来的连接。
+
 ## 中文
 
 上面的命令可分别验证变量选项显示、双设备共享日志和仓外快照回放。日志测试使用临时目录和两个合成目标；回放应用只读取本地文件。同一电池采样连续出现两次时，预期输出仍只有三行。
