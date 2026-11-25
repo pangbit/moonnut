@@ -1,4 +1,32 @@
 ///|
+test "power readings distinguish current watts and volt-amperes by source" {
+  for
+    (name, raw, expected) in [
+      ("ups.realpower", "00300.50", Some(@moonnut.PowerReading::Watts(300.5))),
+      ("ups.power", "00500", Some(VoltAmperes(500.0))),
+      ("outlet.1.realpower", "0.00", Some(Watts(0.0))),
+      ("outlet.4.power", "46.00", Some(VoltAmperes(46.0))),
+      ("outlet.realpower", "28.00", Some(Watts(28.0))),
+      ("input.realpower", "12.5", Some(Watts(12.5))),
+      ("output.L1.power", "35700", Some(VoltAmperes(35700.0))),
+      ("input.bypass.L3.power", "0", Some(VoltAmperes(0.0))),
+      ("output.inverter.realpower", "5.25", Some(Watts(5.25))),
+      ("ups.power.nominal", "500", None),
+      ("ups.load", "40", None),
+      ("output.powerfactor", "0.82", None),
+      ("outlet.name.power", "2", None),
+      ("input.L1-L2.power", "3", None),
+      ("ups.L1.power", "8", None),
+      ("output.power", "unknown", None),
+      ("ups.realpower", "Infinity", None),
+    ] {
+    let variable : @moonnut.Variable = { name, value: raw, }
+    assert_eq(variable.power_reading(), expected)
+    assert_eq(variable.value, raw)
+  }
+}
+
+///|
 test "temperature readings are Celsius and identify their source" {
   for
     (name, raw, expected) in [

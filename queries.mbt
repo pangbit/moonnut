@@ -14,6 +14,69 @@ pub(all) struct Variable {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) enum PowerReading {
+  Watts(Double)
+  VoltAmperes(Double)
+}
+
+///|
+pub extend PowerReading with Eq::{equal, not_equal}
+
+///|
+pub extend PowerReading with @debug.Debug::{to_repr}
+
+///|
+fn Variable::finite_number(self : Variable) -> Double? {
+  let number = @string.parse_double(self.value.trim()) catch {
+    _ => return None
+  }
+  if number.is_finite() {
+    Some(number)
+  } else {
+    None
+  }
+}
+
+///|
+fn is_power_source(source : StringView) -> Bool {
+  if source == "ups" || source == "outlet" {
+    return true
+  }
+  if source.strip_prefix("outlet.") is Some(index) {
+    return !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit())
+  }
+  let domain = match source.rev_find(".") {
+    Some(i) if source[i + 1:] is ("L1" | "L2" | "L3") => source[:i]
+    _ => source
+  }
+  match domain {
+    "input"
+    | "input.bypass"
+    | "input.servicebypass"
+    | "output"
+    | "output.bypass"
+    | "output.inverter"
+    | "output.servicebypass" => true
+    _ => false
+  }
+}
+
+///|
+/// Read measured real or apparent power for this UPS, input, output or outlet.
+/// Aggregate and individual phase readings keep their own variable names.
+pub fn Variable::power_reading(self : Variable) -> PowerReading? {
+  guard self.name.rev_find(".") is Some(i) && is_power_source(self.name[:i]) else {
+    return None
+  }
+  match self.name[i + 1:] {
+    "realpower" => self.finite_number().map(value => Watts(value))
+    "power" => self.finite_number().map(value => VoltAmperes(value))
+    _ => None
+  }
+}
+
+///|
 /// Read a reported UPS, battery or ambient temperature in degrees Celsius.
 /// Indexed ambient probes use the NUT name ambient.N.temperature.
 pub fn Variable::temperature_celsius(self : Variable) -> Double? {
@@ -22,13 +85,13 @@ pub fn Variable::temperature_celsius(self : Variable) -> Double? {
     name => {
       guard name.strip_prefix("ambient.") is Some(tail) &&
         tail.strip_suffix(".temperature") is Some(index) &&
-        !index.is_empty() && index.iter().all(ch => ch.is_ascii_digit()) else {
+        !index.is_empty() &&
+        index.iter().all(ch => ch.is_ascii_digit()) else {
         return None
       }
     }
   }
-  let celsius = @string.parse_double(self.value.trim()) catch { _ => return None }
-  if celsius.is_finite() { Some(celsius) } else { None }
+  self.finite_number()
 }
 
 ///|
@@ -39,7 +102,8 @@ pub fn format_battery_runtime(value : String) -> String? {
   let unsigned = raw.strip_prefix("+").unwrap_or(raw)
   let whole = match unsigned.split_once(".") {
     Some((head, fraction)) => {
-      guard !fraction.is_empty() && fraction.iter().all(ch => ch.is_ascii_digit()) else {
+      guard !fraction.is_empty() &&
+        fraction.iter().all(ch => ch.is_ascii_digit()) else {
         return None
       }
       head
@@ -49,9 +113,7 @@ pub fn format_battery_runtime(value : String) -> String? {
   guard !whole.is_empty() && whole.iter().all(ch => ch.is_ascii_digit()) else {
     return None
   }
-  let total = @string.parse_int64(whole, base=10) catch {
-    _ => return None
-  }
+  let total = @string.parse_int64(whole, base=10) catch { _ => return None }
   let hours = (total / 3600L).to_string().pad_start(2, '0')
   let minutes = (total / 60L % 60L).to_string().pad_start(2, '0')
   let seconds = (total % 60L).to_string().pad_start(2, '0')

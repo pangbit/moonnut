@@ -94,6 +94,14 @@ and `ambient.N.temperature`. For a row containing `-02.50`, the result is
 and unreadable values return `None`. NUT uses both `ambient` and `ambient.0`
 for the default external sensor. The variable name identifies the reported row.
 
+For a power meter, call `row.power_reading()` on the same live or saved variable
+rows. Match `Watts(value)` for real power and `VoltAmperes(value)` for apparent
+power. NUT's ePDU sample reports both `outlet.4.realpower: 28.00` and
+`outlet.4.power: 46.00`. Each result describes its own row. Use `row.name` to
+identify an individual outlet, input or output phase, and `row.value` to retain
+the original precision. Nominal ratings, load percentages, power factors and
+unavailable values return `None`.
+
 For a single localized value, use `client.get_var_utf8(ups, name)` or
 `session.get_var_utf8(ups, name)`. The query example accepts
 `--get-utf8 UPS VARIABLE --json`. The value retains UTF-8 text and decodes NUT

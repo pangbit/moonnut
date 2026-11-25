@@ -196,6 +196,15 @@ pub struct ListReader {
 }
 pub async fn ListReader::next(Self) -> Array[String]?
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PowerReading {
+  Watts(Double)
+  VoltAmperes(Double)
+}
+pub fn PowerReading::equal(Self, Self) -> Bool
+pub fn PowerReading::not_equal(Self, Self) -> Bool
+pub fn PowerReading::to_repr(Self) -> @debug.Repr
+
 pub(all) enum Security {
   TryTls
   TlsUnverified
@@ -351,6 +360,7 @@ pub(all) struct Variable {
 }
 pub fn Variable::equal(Self, Self) -> Bool
 pub fn Variable::not_equal(Self, Self) -> Bool
+pub fn Variable::power_reading(Self) -> PowerReading?
 pub fn Variable::temperature_celsius(Self) -> Double?
 pub fn Variable::to_repr(Self) -> @debug.Repr
 
