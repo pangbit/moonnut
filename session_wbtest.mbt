@@ -224,6 +224,38 @@ async test "variable options can be read after a complete stale reply" {
 }
 
 ///|
+async test "ordered variable visits deliver complete rows and stop on a later stale value" {
+  session_fixture(
+    [
+      (
+        "LIST RW \"demo\"", "BEGIN LIST RW demo\nRW demo ups.mode old\nRW demo battery.date old\nEND LIST RW demo",
+      ),
+      ("GET TYPE demo ups.mode", "TYPE demo ups.mode RW STRING:32"),
+      ("GET VAR demo ups.mode", "VAR demo ups.mode refreshed"),
+      ("VER", "fixture version"),
+      ("GET TYPE demo battery.date", "TYPE demo battery.date RW STRING:16"),
+      ("GET VAR demo battery.date", "ERR DATA-STALE"),
+      ("VER", "fixture version"),
+    ],
+    session => {
+      let names = []
+      expect_session_error(
+        () => {
+          session.for_each_rw_variable("demo", (name, options) => {
+            assert_eq(options.value, "refreshed")
+            assert_eq(session.get_server_version(), "fixture version")
+            names.push(name)
+          })
+        },
+        "DATA-STALE",
+      )
+      assert_eq(names, ["ups.mode"])
+      assert_eq(session.get_server_version(), "fixture version")
+    },
+  )
+}
+
+///|
 async test "incomplete list closes a persistent session" {
   session_fixture(
     [("LIST UPS", "BEGIN LIST UPS\nUPS demo name\nERR DATA-STALE")],

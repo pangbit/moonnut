@@ -364,6 +364,22 @@ pub async fn Session::get_variable_options(
 }
 
 ///|
+/// Visit the variables advertised by LIST RW in server order. Each callback
+/// receives a fresh value and its complete options before the next lookup.
+/// A failed lookup or callback stops the visit. Completed callbacks stand.
+pub async fn Session::for_each_rw_variable(
+  self : Session,
+  ups : String,
+  visit : async (String, VariableOptions) -> Unit,
+) -> Unit {
+  let variables = self.list_rw_utf8(ups)
+  for variable in variables {
+    let options = self.get_variable_options(ups, variable.name)
+    visit(variable.name, options)
+  }
+}
+
+///|
 /// Discover command names without executing them. See Session::execute_command
 /// for a separate, explicit control request.
 pub async fn Session::list_commands(

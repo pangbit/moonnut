@@ -30,6 +30,7 @@ priv enum Operation {
   VarDescription(String, String)
   VarType(String, String)
   Options(String, String)
+  WritableOptions(String)
   Writable(String)
   WritableUtf8(String)
   EnumValues(String, String, Bool)
@@ -41,7 +42,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -82,6 +83,22 @@ fn ranges_json(ranges : Array[@moonnut.VariableRange]) -> Json {
       })
     }),
   )
+}
+
+///|
+fn options_json(
+  ups : String,
+  name : String,
+  options : @moonnut.VariableOptions,
+) -> Json {
+  @json.Json::object({
+    "ups": @json.to_json(ups),
+    "name": @json.to_json(name),
+    "value": @json.to_json(options.value),
+    "types": @json.to_json(options.types),
+    "enum_values": @json.to_json(options.enum_values),
+    "ranges": ranges_json(options.ranges),
+  })
 }
 
 ///|
@@ -288,6 +305,11 @@ async fn main {
           operation = VarDescription(args[index + 1], args[index + 2])
           operation_set = true
           index += 3
+        }
+        "--rw-options-jsonl" if !operation_set && index + 1 < args.length() => {
+          operation = WritableOptions(args[index + 1])
+          operation_set = true
+          index += 2
         }
         "--options" if !operation_set && index + 2 < args.length() => {
           operation = Options(args[index + 1], args[index + 2])
@@ -522,17 +544,19 @@ async fn main {
             @env.exit(1)
           }
         }
-        println(
-          @json.Json::object({
-            "ups": @json.to_json(ups),
-            "name": @json.to_json(name),
-            "value": @json.to_json(options.value),
-            "types": @json.to_json(options.types),
-            "enum_values": @json.to_json(options.enum_values),
-            "ranges": ranges_json(options.ranges),
-          }).stringify(),
-        )
+        println(options_json(ups, name, options).stringify())
       }
+      WritableOptions(ups) =>
+        client.for_each_rw_variable(ups, (name, options) => {
+          @stdio.stdout.write(
+            options_json(ups, name, options).stringify() + "\n",
+          )
+        }) catch {
+          _ => {
+            @stdio.stderr.write("Could not finish reading variable options.\n")
+            @env.exit(1)
+          }
+        }
       VarType(ups, name) => {
         let types = client.get_var_type(ups, name)
         if json_output {

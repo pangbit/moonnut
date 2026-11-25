@@ -47,6 +47,18 @@ the individual requests.
 
 The query example prints this record as JSON with `--options UPS VARIABLE`.
 
+### Read all advertised variable options in server order
+
+`client.for_each_rw_variable(ups, visit)` opens one connection. The same method
+on a `Session` reuses its connection. It finishes `LIST RW`, then reads each
+variable's current value and options in the listed order. The callback receives
+the name and one complete `VariableOptions` at a time. A later failure stops
+the visit and leaves the already delivered records available.
+
+Use `--rw-options-jsonl UPS` with the query example to print one JSON object
+per line. An empty list prints no lines and exits successfully. Check the exit
+status to distinguish a complete listing from a partial one.
+
 ### Check the query example on loopback
 
 ```sh

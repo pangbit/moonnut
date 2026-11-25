@@ -573,6 +573,17 @@ pub async fn Client::get_variable_options(
 }
 
 ///|
+/// Visit complete variable option records in discovery order on one connection.
+pub async fn Client::for_each_rw_variable(
+  self : Client,
+  ups : String,
+  visit : async (String, VariableOptions) -> Unit,
+) -> Unit {
+  ignore(quote_argument(ups))
+  self.with_session(session => session.for_each_rw_variable(ups, visit))
+}
+
+///|
 pub async fn Client::list_range(
   self : Client,
   ups : String,

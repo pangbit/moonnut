@@ -44,6 +44,7 @@ pub struct Client {
 }
 pub async fn Client::check_ups_available(Self, String) -> Bool
 pub async fn Client::connect(Self) -> Session
+pub async fn Client::for_each_rw_variable(Self, String, async (String, VariableOptions) -> Unit) -> Unit
 pub async fn Client::get(Self, Array[String]) -> Array[String]
 pub async fn Client::get_all_var_values(Self, String) -> Map[String, Array[String]]
 pub async fn Client::get_all_var_values_cpp(Self, String) -> Map[String, Array[String]]
@@ -184,6 +185,7 @@ pub async fn Session::check_ups_available(Self, String) -> Bool
 pub fn Session::close(Self) -> Unit
 pub async fn Session::disconnect(Self) -> Unit
 pub async fn Session::execute_command(Self, String, String, parameter? : String) -> CommandReceipt
+pub async fn Session::for_each_rw_variable(Self, String, async (String, VariableOptions) -> Unit) -> Unit
 pub async fn Session::fsd(Self, String) -> Unit
 pub async fn Session::get(Self, Array[String]) -> Array[String]
 pub async fn Session::get_all_var_values(Self, String) -> Map[String, Array[String]]
