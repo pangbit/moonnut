@@ -120,6 +120,11 @@ The example prints each unique, nonempty value under its NUT name, keeping
 source identifiers such as `02` and vendor reason text verbatim. A preferred
 source or voltage threshold alone supplies neither reading.
 
+The last reported self-test result and date appear independently, for example
+`ups.test.result=Bad battery pack` and `ups.test.date=07/17/12`. The example
+preserves the device's text for each unique, nonempty field. A listing with
+only `ups.test.interval` supplies the test interval and leaves both fields absent.
+
 A snapshot may report both `battery.charge=019.50 %` and
 `battery.charge.approx=<85`. The estimate keeps the device's original text,
 including any inequality or percent sign. The separate `battery.charge.low`,
@@ -296,6 +301,7 @@ GET 参数按 libupsclient 规则仅在含空格时加外层引号，并保留 p
 迁移已有 NUT 采样时，可用 `--snapshot FILE` 读取一次成功执行 `upsc UPS` 后
 保存的标准输出。也可用 `--snapshot -` 从管道读取一份清单，读到 EOF。示例按原样读取唯一的 `ups.status: ` 行，包括未知标记。
 缺少该行或同一文件中有多条状态行时会报告错误并以 1 退出。
+快照可分别显示设备报告的上次自检结果 `ups.test.result` 和日期 `ups.test.date`，两者均保留原文。
 电量百分比 `battery.charge`、近似原文 `battery.charge.approx` 和配置阈值分别显示。`low_battery` 仅取自 `ups.status` 中的完整 `LB` 标记。
 清单中的 `input.source` 表示当前输入源，`input.transfer.reason` 表示设备报告的上次转电池原因。恢复市电后仍可能看到上次原因。
 

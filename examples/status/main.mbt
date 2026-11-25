@@ -39,7 +39,11 @@ fn print_snapshot_readings(
         println("battery_runtime=" + duration)
       }
     } else if row.name
-      is ("battery.charger.status" | "input.source" | "input.transfer.reason") &&
+      is ("battery.charger.status"
+      | "input.source"
+      | "input.transfer.reason"
+      | "ups.test.result"
+      | "ups.test.date") &&
       !row.value.is_empty() {
       println(row.name + "=" + row.value)
     } else if row.battery_charge_reading() is Some(charge) {

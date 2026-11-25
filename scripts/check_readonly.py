@@ -99,14 +99,20 @@ def main():
     for rows, wanted in (
         ("input.source: 02\ninput.transfer.reason: line voltage notch or spike\n",
          ["input.source=02", "input.transfer.reason=line voltage notch or spike"]),
+        ("ups.test.result: 电池: OK\nups.test.date: 07/17/12\n",
+         ["ups.test.result=电池: OK", "ups.test.date=07/17/12"]),
+        ("ups.test.result: Done\nups.test.result: Pending\nups.test.date: 17.07.12\n",
+         ["ups.test.date=17.07.12"]),
+        ("ups.test.date: \nups.test.result: Test in progress\n", ["ups.test.result=Test in progress"]),
+        ("ups.test.interval: 1209600\n", []),
         ("input.source.preferred: 01\ninput.transfer.low: 91\n", []),
         ("input.source: 01\ninput.source: 02\ninput.transfer.reason: \n", []),
     ):
         output = subprocess.check_output([status, "--snapshot", "-"], text=True, timeout=5,
                                          input="ups.status: OL\n" + rows)
-        observed = [line for line in output.splitlines() if line.startswith("input.")]
+        observed = [line for line in output.splitlines() if line.startswith(("input.", "ups.test."))]
         if observed != wanted:
-            raise SystemExit(f"Incorrect reported input or transfer reason: {observed!r}")
+            raise SystemExit(f"Incorrect reported input or self-test detail: {observed!r}")
     for flags, reports, charging in (
         ("OL", ["charging"], "true"), ("OB", ["discharging"], "false"),
         ("OL CHRG", ["floating"], "false"), ("OL", ["resting"], "false"),
