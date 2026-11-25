@@ -29,7 +29,9 @@ toolchain and dependency cache as the checkout, and run:
 python3 scripts/packaged_snapshot_smoke.py --archive /path/to/pangbit-moonnut-0.2.0.zip
 ```
 
-The package consumer imports the library from the extracted ZIP.
+The status and notification examples build against the extracted ZIP. The status
+check pipes a saved listing into `--snapshot -` and verifies that the reported
+self-test text and date survive alongside the current low-battery flag.
 [Using your own saved samples](metadata.md#run-one-rule-on-live-and-saved-samples)
 
 To compare live and saved alarm text, run the power events example against five

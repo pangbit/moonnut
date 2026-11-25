@@ -1,4 +1,4 @@
-"""Check independent query and saved-notification apps built from the local package."""
+"""Check independent status, saved-notification and optional query apps built from the local package."""
 
 import argparse
 import json
@@ -37,7 +37,9 @@ def main():
         manifest = (sdk / "moon.mod").read_text()
         version, = re.findall(r'^version\s*=\s*"([^"]+)"', manifest, re.MULTILINE)
         async_dep, = re.findall(r'"(moonbitlang/async@[^"]+)"', manifest)
-        examples = ("power_events", "query") if args.check_query else ("power_events",)
+        examples = ["power_events", "status"]
+        if args.check_query:
+            examples.append("query")
         for example in examples:
             app = work / example
             app.mkdir()
@@ -52,6 +54,15 @@ def main():
         shutil.copytree(ROOT / dep, work / dep)
         subprocess.run(["moon", "work", "init", "sdk", *examples],
                        cwd=work, stdout=sys.stderr, check=True)
+        status_output = subprocess.check_output(
+            ["moon", "run", "--frozen", "--target", "native", ".", "--", "--snapshot", "-"],
+            cwd=work / "status", text=True, timeout=60,
+            input="ups.status: OL\nups.test.result: 更换电池: B\nups.test.date: 07/17/12\n",
+        )
+        readings = [line for line in status_output.splitlines()
+                    if line.startswith(("low_battery=", "ups.test."))]
+        if readings != ["low_battery=false", "ups.test.result=更换电池: B", "ups.test.date=07/17/12"]:
+            raise SystemExit(f"Unexpected packaged status readings: {readings!r}")
         if args.check_query:
             def run_query(*args, input_text=None):
                 return subprocess.check_output(
