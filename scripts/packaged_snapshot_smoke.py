@@ -64,12 +64,13 @@ def main():
             if empty != "[]\n":
                 raise SystemExit(f"Expected an empty device snapshot report, got {empty!r}")
             saved = work / "listing.txt"
-            saved.write_bytes("\ufeffups.id: 机房: B\r\nups.id: \r\nbattery.voltage: 001.50\r\n".encode())
+            listing = "ups.id: 机房: B\r\nups.id: \r\nbattery.voltage: 001.50\r\n"
+            saved.write_bytes(("\ufeff" + listing).encode("utf-16-le"))
             rows = json.loads(run_query("--snapshot", saved, "--json"))
             if rows != [{"name": "ups.id", "value": "机房: B"}, {"name": "ups.id", "value": ""},
                         {"name": "battery.voltage", "value": "001.50"}]:
                 raise SystemExit(f"Unexpected rows from the saved listing: {rows!r}")
-            piped = run_query("--snapshot", "-", "--json", input_text=saved.read_bytes().decode())
+            piped = run_query("--snapshot", "-", "--json", input_text=listing)
             if json.loads(piped) != rows:
                 raise SystemExit(f"Standard input and file produced different rows: {piped!r}")
 
@@ -85,7 +86,8 @@ def main():
         expected = ""
         for index, (status, added) in enumerate(frames, 1):
             name = f"sample-{index}.txt"
-            (app / name).write_text(f"ups.status: {status}\n")
+            encoding = "utf-16" if index == 4 else "utf-8"
+            (app / name).write_bytes(f"ups.status: {status}\r\n".encode(encoding))
             files.append(name)
             expected += added
             result = subprocess.run(

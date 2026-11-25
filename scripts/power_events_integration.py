@@ -28,8 +28,9 @@ def check(binary):
             if alarm is not None:
                 rows.append(("ups.alarm", alarm))
             path = Path(tmp) / f"sample-{index}.txt"
-            path.write_text("".join(f"{key}: {value}\r\n" for key, value in rows),
-                            encoding="utf-8-sig")
+            # The repeated alarm can arrive from a differently encoded saved file.
+            encoding = "utf-16" if index == 3 else "utf-8-sig"
+            path.write_bytes("".join(f"{key}: {value}\r\n" for key, value in rows).encode(encoding))
             files.append(path)
             listings.append("BEGIN LIST VAR demo\n" +
                             "".join(f'VAR demo {key} "{value}"\n' for key, value in rows) +

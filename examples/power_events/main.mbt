@@ -70,7 +70,8 @@ fn Watch::observe(
 
 ///|
 async fn read_snapshot(file : String) -> Array[@moonnut.Variable] {
-  @moonnut.parse_upsc_snapshot(@fs.read_file(file).text())
+  let text = @moonnut.decode_upsc_snapshot(@fs.read_file(file).binary())
+  @moonnut.parse_upsc_snapshot(text)
 }
 
 ///|

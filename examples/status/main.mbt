@@ -17,7 +17,7 @@ async fn main {
       @stdio.stderr.write("Usage: status --snapshot FILE\n")
       @env.exit(1)
     }
-    let text = @fs.read_file(args[2]).text() catch {
+    let text = @moonnut.decode_upsc_snapshot(@fs.read_file(args[2]).binary()) catch {
       _ => {
         @stdio.stderr.write("Could not read the upsc snapshot.\n")
         @env.exit(1)
