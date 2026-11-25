@@ -43,11 +43,12 @@ def upsc_listing(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("export", type=argparse.FileType("rb"), help="query JSON file or - for stdin")
+    parser.add_argument("export", metavar="FILE", help="query JSON file or - for stdin")
     parser.add_argument("--ups", help="exact UPS name recorded by --device-snapshots")
     args = parser.parse_args()
     try:
-        with args.export as stream:
+        stream = sys.stdin.buffer if args.export == "-" else open(args.export, "rb")
+        with stream:
             rows = json.load(stream)
         if not isinstance(rows, list):
             raise ValueError("expected a JSON array from the query example")

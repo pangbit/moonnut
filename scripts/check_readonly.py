@@ -58,9 +58,11 @@ def check_query_exports(query, status):
 
     source = "ups.id: 机房: B\nups.id: \nbattery.voltage: 026.40\n".encode("utf-8")
     ordered = subprocess.check_output([query, "--snapshot", "-", "--json"], input=source, timeout=5)
-    restored = subprocess.check_output([*exporter, "-"], input=ordered, timeout=5)
-    if restored != source:
-        raise SystemExit(f"Ordered JSON rows did not round-trip: {restored!r}")
+    for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+        redirected = ordered.decode("utf-8").encode(encoding)
+        restored = subprocess.check_output([*exporter, "-"], input=redirected, timeout=5)
+        if restored != source:
+            raise SystemExit(f"{encoding} JSON rows did not round-trip: {restored!r}")
     wrong_format = subprocess.run([*exporter, "--ups", "rack", "-"], input=ordered,
                                   capture_output=True, timeout=5)
     if wrong_format.returncode == 0 or wrong_format.stdout or b"--device-snapshots" not in wrong_format.stderr:

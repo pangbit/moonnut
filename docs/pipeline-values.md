@@ -105,7 +105,8 @@ stdout and a reason on stderr.
 
 For the ordered `{name,value}` array from `query --vars-utf8 UPS --json` or
 `query --snapshot FILE --json`, omit `--ups`. These rows carry no source name.
-Use `-` for stdin. Row order, repeated names, empty values, UTF-8 text and
+Use `-` for stdin or `./-` for a file named `-`. Files and pipes both accept
+UTF-8 and BOM-marked UTF-16. Row order, repeated names, empty values, text and
 numeric spelling survive conversion. Check the producing query's exit status
 when saving an export.
 
