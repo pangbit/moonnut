@@ -43,6 +43,25 @@ moon build --frozen --target native examples/power_events
 python3 scripts/power_events_integration.py _build/native/debug/build/examples/power_events/power_events.exe
 ```
 
+## Check the supplied snapshots offline
+
+With native copies of `examples/query`, `examples/status` and
+`examples/power_events`, run the following from the source root. Substitute
+the paths to your executables if they were built separately.
+
+```sh
+bin=_build/native/debug/build/examples
+python3 scripts/check_readonly.py --saved-examples \
+  "$bin/query/query.exe" "$bin/status/status.exe" "$bin/power_events/power_events.exe"
+```
+
+The check reads the supplied `samples/ups.txt` as an ordered variable list,
+queries `battery.voltage` (`026.40`), and pipes the listing into the status
+example. Five polls then reproduce a transfer to battery, low battery, an
+unchanged poll and recovery. It checks the output after each poll. This mode
+uses saved files and the three supplied binaries. The full Linux workflow
+above also exercises live variable metadata and two-service recovery.
+
 ## Sample devices on one connection
 
 The standard workflow runs both single-connection fixtures. The sample reports
@@ -101,4 +120,5 @@ If the first service misses its read deadline, its sample contains the error
 
 ## 中文
 
+已编译三个 native 示例时，可按[离线检查](#check-the-supplied-snapshots-offline)传入各自的路径，复验变量清单、状态和逐帧去重。
 上面的命令可分别验证变量选项显示、双设备共享日志和仓外快照回放。日志测试使用临时目录和两个合成目标；回放应用只读取本地文件。同一电池采样连续出现两次时，预期输出仍只有三行。

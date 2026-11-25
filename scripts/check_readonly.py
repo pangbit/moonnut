@@ -1,6 +1,7 @@
-"""Run the native checks and three read-only user scenarios on Linux."""
+"""Run the Linux read-only checks or replay saved samples with prebuilt native examples."""
 
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -37,13 +38,53 @@ def check_battery_charge(status):
             raise SystemExit(f"Incorrect battery charge or LB status: {reported!r}, {low!r}")
 
 
+def check_saved_examples(query, status, power_events):
+    samples = ROOT / "samples"
+    online = samples / "ups.txt"
+    on_battery = samples / "on-battery.txt"
+    low = samples / "low-battery.txt"
+    rows = json.loads(subprocess.check_output([query, "--snapshot", online, "--json"], timeout=5))
+    expected = []
+    for line in online.read_text(encoding="utf-8").splitlines():
+        name, value = line.split(": ", 1)
+        expected.append({"name": name, "value": value})
+    if rows != expected:
+        raise SystemExit(f"Unexpected saved variable rows: {rows!r}")
+    voltage = subprocess.check_output([query, "--snapshot", online, "battery.voltage"], text=True, timeout=5)
+    if voltage != "026.40\n":
+        raise SystemExit(f"Unexpected saved battery voltage: {voltage!r}")
+    with online.open("rb") as listing:
+        details = subprocess.check_output([status, "--snapshot", "-"], stdin=listing, text=True, timeout=5)
+    if not {"raw=OL CHRG", "online=true", "battery.voltage=026.40 V"}.issubset(details.splitlines()):
+        raise SystemExit(f"Unexpected saved status: {details!r}")
+
+    files = []
+    events = ""
+    for path, added in ((online, ""), (on_battery, "ONBATT\n"), (low, "LOWBATT\n"),
+                        (low, ""), (online, "ONLINE\n")):
+        files.append(path)
+        events += added
+        actual = subprocess.check_output([power_events, "--snapshots", *files], text=True, timeout=5)
+        if actual != events:
+            raise SystemExit(f"Unexpected events at poll {len(files)}: expected {events!r}, got {actual!r}")
+    print("Read battery.voltage=026.40. Five saved polls emitted ONBATT, LOWBATT and ONLINE.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-dir", type=Path, default=ROOT / "_build",
                         help="native build directory (default: the checkout's _build)")
     parser.add_argument("--skip-package", action="store_true",
                         help="run checkout checks only when testing the package separately")
+    parser.add_argument("--saved-examples", nargs=3, type=Path, metavar=("QUERY", "STATUS", "POWER_EVENTS"),
+                        help="check the supplied snapshots offline with three prebuilt example executables")
     args = parser.parse_args()
+    if args.saved_examples:
+        for binary in args.saved_examples:
+            if not binary.is_file():
+                parser.error(f"example executable not found: {binary}")
+        check_saved_examples(*(binary.resolve() for binary in args.saved_examples))
+        return
     target = args.target_dir.resolve()
     native = ["--target", "native", "--target-dir", target]
     run("moon", "check", *native)
@@ -57,6 +98,8 @@ def main():
     run("moon", "test", "--frozen", *native, "examples/sample_services")
     binaries = target / "native/debug/build"
     status = binaries / "examples/status/status.exe"
+    check_saved_examples(binaries / "examples/query/query.exe", status,
+                         binaries / "examples/power_events/power_events.exe")
     check_battery_charge(status)
     expected = subprocess.check_output([status, "OL CHRG"], timeout=5)
     from_pipe = subprocess.check_output(

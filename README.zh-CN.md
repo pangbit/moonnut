@@ -94,8 +94,9 @@ python3 scripts/packaged_snapshot_smoke.py
 ```
 
 脚本生成本地 ZIP，在仓库外用它编译一个 MoonBit 应用，再从文件依次读入市电、
-电池、重复电池和市电恢复四份采样。应用逐行输出 `ONBATT`、`LOWBATT` 和 `ONLINE`。
+转为电池供电、低电量、重复低电量和恢复市电五帧采样。应用逐行输出 `ONBATT`、`LOWBATT` 和 `ONLINE`。
 使用自己保存的清单时，可按[独立应用步骤](docs/metadata.md#run-one-rule-on-live-and-saved-samples)运行。
+已有示例可执行文件时，可直接运行[离线快照检查](docs/scenarios.md#check-the-supplied-snapshots-offline)。
 
 ## API 约定
 

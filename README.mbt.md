@@ -112,9 +112,11 @@ python3 scripts/packaged_snapshot_smoke.py
 ```
 
 The script builds a local ZIP, compiles an independent MoonBit app against it
-and replays online, battery, repeated battery and restored power from files.
+and replays five polls from files as the UPS goes on battery, reaches low battery,
+repeats that status and returns online.
 The app prints `ONBATT`, `LOWBATT` and `ONLINE`, one per line. For the same
 app with your own saved listings, see the [standalone setup](docs/metadata.md#run-one-rule-on-live-and-saved-samples).
+With prebuilt example binaries, use the [offline snapshot check](docs/scenarios.md#check-the-supplied-snapshots-offline).
 
 ## API choices
 
