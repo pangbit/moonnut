@@ -74,6 +74,21 @@ def main():
             if json.loads(piped) != rows:
                 raise SystemExit(f"Standard input and file produced different rows: {piped!r}")
 
+            if run_query("--snapshot", saved, "BATTERY.VOLTAGE") != "001.50\n":
+                raise SystemExit("Scalar lookup changed the saved numeric spelling")
+            empty_value = run_query("--snapshot", "-", "ups.contact", "--json",
+                                    input_text="ups.contact: \n")
+            if json.loads(empty_value) != {"name": "ups.contact", "value": ""}:
+                raise SystemExit(f"Unexpected empty scalar: {empty_value!r}")
+            for name in ("missing.variable", "ups.id"):
+                try:
+                    run_query("--snapshot", saved, name)
+                except subprocess.CalledProcessError as error:
+                    if (error.returncode, error.output) != (1, ""):
+                        raise
+                else:
+                    raise SystemExit(f"Expected missing or repeated {name} to fail")
+
         app = work / "power_events"
         frames = (
             ("OL CHRG", ""),

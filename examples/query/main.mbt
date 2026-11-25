@@ -45,7 +45,7 @@ priv enum Operation {
 
 ///|
 fn usage() -> Unit {
-  println("Usage: query --snapshot FILE|- [--json]")
+  println("Usage: query --snapshot FILE|- [VARIABLE] [--json]")
   println(
     "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--ups-names | --ups-utf8 | --vars UPS | --vars-utf8 UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --options UPS VARIABLE | --rw-options-jsonl UPS | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
@@ -79,15 +79,16 @@ fn usage() -> Unit {
 }
 
 ///|
+fn variable_json(variable : @moonnut.Variable) -> Json {
+  @json.Json::object({
+    "name": @json.to_json(variable.name),
+    "value": @json.to_json(variable.value),
+  })
+}
+
+///|
 fn variables_json(variables : Array[@moonnut.Variable]) -> Json {
-  @json.Json::array(
-    variables.map(variable => {
-      @json.Json::object({
-        "name": @json.to_json(variable.name),
-        "value": @json.to_json(variable.value),
-      })
-    }),
-  )
+  @json.Json::array(variables.map(variable_json))
 }
 
 ///|
@@ -202,9 +203,17 @@ async fn variable_inventory(
 async fn main {
   let args = @env.args()
   if args.length() > 1 && args[1] == "--snapshot" {
-    guard args.length() == 3 || (args.length() == 4 && args[3] == "--json") else {
-      @stdio.stderr.write("Usage: query --snapshot FILE|- [--json]\n")
-      @env.exit(2)
+    let json_output = args.length() > 3 && args[args.length() - 1] == "--json"
+    let end = if json_output { args.length() - 1 } else { args.length() }
+    let selected = match args[2:end] {
+      [_] => None
+      [_, name] if !name.is_empty() && !name.has_prefix("-") => Some(name)
+      _ => {
+        @stdio.stderr.write(
+          "Usage: query --snapshot FILE|- [VARIABLE] [--json]\n",
+        )
+        @env.exit(2)
+      }
     }
     let text = try {
       let data = if args[2] == "-" {
@@ -225,7 +234,32 @@ async fn main {
         @env.exit(1)
       }
     }
-    print_variables(variables, json_output=args.length() == 4)
+    if selected is Some(name) {
+      match variables.filter(row => row.name.equal_ignore_ascii_case(name)) {
+        [row] =>
+          println(
+            if json_output {
+              variable_json(row).stringify()
+            } else {
+              row.value
+            },
+          )
+        [] => {
+          @stdio.stderr.write(
+            "Variable " + name + " was not found in the snapshot.\n",
+          )
+          @env.exit(1)
+        }
+        _ => {
+          @stdio.stderr.write(
+            "Variable " + name + " occurs more than once in the snapshot.\n",
+          )
+          @env.exit(1)
+        }
+      }
+    } else {
+      print_variables(variables, json_output~)
+    }
     return
   }
   if args.length() < 3 {

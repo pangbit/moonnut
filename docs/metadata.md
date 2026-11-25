@@ -132,6 +132,16 @@ Read the same ordered rows from a saved file, without a server address:
 moon run --frozen --target native examples/query -- --snapshot samples/ups.txt --json
 ```
 
+To read one variable as with `upsc UPS VARIABLE`, append its name after the file:
+
+```sh
+moon run --frozen --target native examples/query -- --snapshot samples/ups.txt battery.voltage
+```
+
+This prints the recorded value and a newline. Add `--json` for one `{name,value}`
+object. Names match without regard to ASCII case. A missing or repeated match
+exits with status 1 and empty stdout. A recorded empty value prints a blank line.
+
 Use `--snapshot -` to read standard input through EOF, for example
 `moon run --frozen --target native examples/query -- --snapshot - --json < samples/ups.txt`.
 Use `./-` for a file named `-` in the current directory.
@@ -252,6 +262,7 @@ MoonBit 规则可以直接将文件文本传给 `@moonnut.status_from_upsc_snaps
 都返回 `Array[Variable]`，保留行序、重名变量、空值及值中的冒号和空格。
 查询示例的 `--snapshot FILE --json` 可直接把本地快照转换为相同的有序变量列表。`--snapshot -` 从标准输入读取到 EOF。查询可读取 UTF-8 和带 BOM 的 UTF-16（小端或大端）。
 使用上方[独立应用示例](#run-one-rule-on-live-and-saved-samples)可从本地候选包编译。
+`--snapshot FILE battery.voltage` 只打印该变量的原值，加 `--json` 返回单个 `{name,value}`。变量名忽略 ASCII 大小写。缺失或重名时以 1 退出，标准输出为空；已记录的空值输出一个空行。
 状态示例和通知回放也支持 UTF-8 和带 BOM 的 UTF-16，各次采样可使用不同编码。使用 `--snapshots` 时，每个文件应为同一台 UPS 一次成功运行 `upsc UPS` 的标准输出。
 电池样本重复时只通知一次；持续 `ALARM` 期间正文有变化会另发一条。
 当前源码示例还支持 `--named-snapshots UPS FILE [UPS FILE ...]`。按采样顺序传入设备名与文件，
