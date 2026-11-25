@@ -15,6 +15,7 @@ priv enum Operation {
   MultiUpsValues(Array[String])
   CppMultiUpsValues(Array[String])
   Var(String, String)
+  VarUtf8(String, String)
   VarValues(String, String)
   CppVarValues(String, String)
   CppUpsDescription(String)
@@ -39,7 +40,7 @@ priv enum Operation {
 ///|
 fn usage() -> Unit {
   println(
-    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
+    "Usage: query HOST PORT [--plaintext | --tls | --tls-unverified | --ca FILE] [--vars UPS | --get UPS VARIABLE | --get-utf8 UPS VARIABLE | --ups-desc UPS | --desc UPS VARIABLE | --type UPS VARIABLE | --rw UPS | --rw-utf8 UPS | --enum UPS VARIABLE | --enum-utf8 UPS VARIABLE | --range UPS VARIABLE | --commands UPS | --cmd-desc UPS COMMAND | --num-logins UPS | --clients UPS | --all-clients | --server-version | --net-version | --protocol-version | --server-help] [--json]",
   )
   println(
     "Default: try unverified TLS, then plaintext if STARTTLS is refused (NUT CLI policy). Use --tls or --ca FILE to require verified TLS.",
@@ -246,8 +247,12 @@ async fn main {
           operation_set = true
           index += 3
         }
-        "--get" if !operation_set && index + 2 < args.length() => {
-          operation = Var(args[index + 1], args[index + 2])
+        "--get" | "--get-utf8" if !operation_set && index + 2 < args.length() => {
+          operation = if args[index] == "--get-utf8" {
+            VarUtf8(args[index + 1], args[index + 2])
+          } else {
+            Var(args[index + 1], args[index + 2])
+          }
           operation_set = true
           index += 3
         }
@@ -581,8 +586,11 @@ async fn main {
           println(description)
         }
       }
-      Var(ups, name) => {
-        let value = client.get_var(ups, name)
+      Var(ups, name) | VarUtf8(ups, name) => {
+        let value = match operation {
+          VarUtf8(_, _) => client.get_var_utf8(ups, name)
+          _ => client.get_var(ups, name)
+        }
         if json_output {
           println(
             @json.Json::object({

@@ -36,9 +36,9 @@ async fn Session::utf8_fields(self : Session) -> Array[String] {
 ///|
 async fn Session::read_ups(
   self : Session,
-  read_list_line : async (Session) -> Array[String],
+  read_line : async (Session) -> Array[String],
 ) -> Array[Ups] {
-  let rows = self.query("LIST UPS", ["UPS"], true, read_list_line~)
+  let rows = self.query("LIST UPS", ["UPS"], true, read_line~)
   rows.map(row => { name: row[1], description: row[2], })
 }
 
@@ -64,13 +64,13 @@ async fn Session::read_variable_rows(
   self : Session,
   kind : String,
   ups : String,
-  read_list_line : async (Session) -> Array[String],
+  read_line : async (Session) -> Array[String],
 ) -> Array[Variable] {
   let rows = self.query(
     "LIST " + kind + " " + quote_argument(ups),
     [kind, ups],
     true,
-    read_list_line~,
+    read_line~,
   )
   rows.map(row => { name: row[2], value: row[3], })
 }
@@ -122,7 +122,16 @@ pub async fn Session::get(
   self : Session,
   query : Array[String],
 ) -> Array[String] {
-  let row = self.query(get_command(query), [], false)[0]
+  self.read_get(query, Session::line)
+}
+
+///|
+async fn Session::read_get(
+  self : Session,
+  query : Array[String],
+  read_line : async (Session) -> Array[String],
+) -> Array[String] {
+  let row = self.query(get_command(query), [], false, read_line~)[0]
   if row.length() < query.length() {
     raise Protocol("short GET response")
   }
@@ -142,10 +151,16 @@ async fn Session::get_values(
 ///|
 /// Scalar readers use the first value, as upsc does. A missing value remains
 /// an explicit error rather than emulating C callers' out-of-bounds access.
-async fn Session::get_value(self : Session, query : Array[String]) -> String {
-  let values = self.get_values(query)
-  guard !values.is_empty() else { raise Protocol("missing GET value") }
-  values[0]
+async fn Session::get_value(
+  self : Session,
+  query : Array[String],
+  read_line~ : async (Session) -> Array[String] = Session::line,
+) -> String {
+  let row = self.read_get(query, read_line)
+  guard row.length() > query.length() else {
+    raise Protocol("missing GET value")
+  }
+  row[query.length()]
 }
 
 ///|
@@ -156,6 +171,16 @@ pub async fn Session::get_var(
   name : String,
 ) -> String {
   self.get_value(["VAR", ups, name])
+}
+
+///|
+/// Read one UTF-8 variable value, decoding NUT quoted-word escapes.
+pub async fn Session::get_var_utf8(
+  self : Session,
+  ups : String,
+  name : String,
+) -> String {
+  self.get_value(["VAR", ups, name], read_line=Session::utf8_fields)
 }
 
 ///|
@@ -259,14 +284,14 @@ async fn Session::read_enum(
   self : Session,
   ups : String,
   name : String,
-  read_list_line : async (Session) -> Array[String],
+  read_line : async (Session) -> Array[String],
 ) -> Array[String] {
   let rows = self.query(
     "LIST ENUM " + quote_argument(ups) + " " + quote_argument(name),
     ["ENUM", ups, name],
     true,
     row_values=1,
-    read_list_line~,
+    read_line~,
   )
   rows.map(row => row[3])
 }

@@ -167,11 +167,15 @@ def main():
                                           "CLIENT rack 192.0.2.7\nEND LIST CLIENT rack\n"),
                  (b"LIST CLIENT desk\n", "BEGIN LIST CLIENT desk\nEND LIST CLIENT desk\n"),
              ])
+    run_case(b"GET VAR demo ups.id\n",
+             r'VAR demo ups.id "机房 \#2 \"A\" C:\\UPS"' + "\n",
+             ["--get-utf8", "demo", "ups.id"],
+             {"ups": "demo", "name": "ups.id", "value": r'机房 #2 "A" C:\UPS'})
     check_rw_utf8()
     check_enum_utf8()
     check_inventory()
     check_inventory_changes()
-    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (27 cases)")
+    print("CLI JSON smoke: escaped UTF-8, lists, scalar read, metadata, inventory, discovery, empty result and failure exit passed (28 cases)")
 
 
 if __name__ == "__main__":

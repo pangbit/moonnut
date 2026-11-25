@@ -65,3 +65,8 @@ tracking 回复继续使用专用 API。Client 自动新建并立即关闭连接
 上方示例增加 `--get-values` 和 `--get-reply`；后者消耗余下参数，必须放在最后。
 JSON 为本项目示例输出，不是官方 CLI 格式。默认传输仍会尝试不验证证书的 TLS、
 拒绝 STARTTLS 时允许明文；需验证时显式使用 `--tls` 或 `--ca`。
+
+For a single localized value, use `client.get_var_utf8(ups, name)` or
+`session.get_var_utf8(ups, name)`. The query example accepts
+`--get-utf8 UPS VARIABLE --json`. The value retains UTF-8 text and decodes NUT
+escapes for a literal hash, double quote or backslash in the same reply.

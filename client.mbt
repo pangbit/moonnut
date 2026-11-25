@@ -449,6 +449,18 @@ pub async fn Client::get_var(
 }
 
 ///|
+/// Read one UTF-8 variable value on a fresh connection.
+pub async fn Client::get_var_utf8(
+  self : Client,
+  ups : String,
+  name : String,
+) -> String {
+  ignore(quote_argument(ups))
+  ignore(quote_argument(name))
+  self.with_session(session => session.get_var_utf8(ups, name))
+}
+
+///|
 /// Generic GET on a fresh connection; return the full parsed reply as in
 /// Session::get. Validate the query before connecting, then close on return.
 ///

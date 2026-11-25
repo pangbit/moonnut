@@ -69,6 +69,7 @@ pub async fn Client::get_var_description(Self, String, String) -> String
 pub async fn Client::get_var_description_cpp(Self, String, String) -> String
 pub async fn Client::get_var_names_cpp(Self, String) -> Array[String]
 pub async fn Client::get_var_type(Self, String, String) -> Array[String]
+pub async fn Client::get_var_utf8(Self, String, String) -> String
 pub async fn Client::get_var_values(Self, String, String) -> Array[String]
 pub async fn Client::get_var_values_cpp(Self, String, String) -> Array[String]
 pub async fn Client::list_all_clients(Self) -> Map[String, Array[String]]
@@ -213,6 +214,7 @@ pub async fn Session::get_var_description(Self, String, String) -> String
 pub async fn Session::get_var_description_cpp(Self, String, String) -> String
 pub async fn Session::get_var_names_cpp(Self, String) -> Array[String]
 pub async fn Session::get_var_type(Self, String, String) -> Array[String]
+pub async fn Session::get_var_utf8(Self, String, String) -> String
 pub async fn Session::get_var_values(Self, String, String) -> Array[String]
 pub async fn Session::get_var_values_cpp(Self, String, String) -> Array[String]
 pub async fn Session::has_command_cpp(Self, String, String) -> Bool
