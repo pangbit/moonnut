@@ -53,7 +53,7 @@ server-side session state. Only use authorized endpoints and operations.
 
 ## Quick start
 
-Requires MoonBit native, a C compiler, OpenSSL development headers and moonbitlang/async 0.22.4.
+Install the [MoonBit native toolchain](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc1 or later, a C compiler, and the OpenSSL and zlib development headers. The module depends on `moonbitlang/async@0.22.4`. Run `moonc -v` to check the compiler version. CI pins `1.0.0-rc1+3c0520448`.
 
 From the checkout or unpacked module root, run the parser on a built-in response.
 The first build resolves the dependencies.

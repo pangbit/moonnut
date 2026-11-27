@@ -14,6 +14,8 @@ jobs:
   native-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      MOONBIT_VERSION: "1.0.0-rc1+3c0520448"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,8 +24,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libssl-dev zlib1g-dev
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- '0.10.20+65efd5b93'
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$MOONBIT_VERSION"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify the installed compiler
+        run: |
+          moon version --all
+          actual=$(moonc -v)
+          test "${actual%% *}" = "v$MOONBIT_VERSION"
       - name: Refresh the module index
         run: moon update
       - name: Check the client and run read-only scenarios

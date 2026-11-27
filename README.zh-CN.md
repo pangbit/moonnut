@@ -51,7 +51,7 @@ Apache-2.0 开源，提供读取、显式会话和客户端控制请求。最终
 
 ## 快速开始
 
-需要 MoonBit native、C 编译器、OpenSSL 开发头文件和 moonbitlang/async 0.22.4。
+安装 [MoonBit native 工具链](https://www.moonbitlang.com/download/)（`moonc` 1.0.0-rc1 或更新版本）、C 编译器，以及 OpenSSL 和 zlib 的开发头文件。模块依赖 `moonbitlang/async@0.22.4`。运行 `moonc -v` 可核对编译器版本。CI 固定使用 `1.0.0-rc1+3c0520448`。
 
 在源码或解包后的模块根目录运行以下命令，解析内置响应。首次构建会解析依赖，
 解析示例本身不建立网络连接。
