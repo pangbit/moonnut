@@ -139,7 +139,9 @@ If the first service misses its read deadline, its sample contains the error
 
 To see when each UPS was readable, run the offline reviewer on one JSONL
 capture from `sample_services`. It accepts the default grouped output and
-`--stream` output in arrival order. Use `-` to read from stdin.
+`--stream` output in arrival order. Use `-` to read from stdin. When piping
+a live capture through the reviewer, each complete input row is reported
+without waiting for the other service or for the input to close.
 
 ```sh
 python3 scripts/review_service_samples.py samples/service-recovery.jsonl

@@ -82,7 +82,7 @@ def main():
                     raise ValueError("expected a nonempty sample list")
                 for sample in samples:
                     row = review_sample(record["round"], sample, history, device_record=device_record)
-                    print(json.dumps(row, ensure_ascii=False))
+                    print(json.dumps(row, ensure_ascii=False), flush=True)
             except ValueError as error:
                 sys.exit(f"{stream.name}, line {line_number}: {error}")
 

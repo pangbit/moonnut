@@ -1,6 +1,7 @@
 """Exercise the public service capture reviewer without starting a sampler."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import sys
@@ -65,6 +66,22 @@ class ServiceReviewTest(unittest.TestCase):
         grouped = review(CAPTURE)
         expected = [row for left, right in zip(grouped[::2], grouped[1::2]) for row in (right, left)]
         self.assertEqual(review("-", "\n".join(lines) + "\n"), expected)
+
+    def test_stream_reports_a_peer_before_the_other_sample_or_eof(self):
+        first = json.loads(CAPTURE.read_text(encoding="utf-8").splitlines()[0])
+        healthy = first["samples"][1]
+        record = {"round": first["round"], "sample": healthy}
+        with subprocess.Popen([*REVIEW, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True, encoding="utf-8") as proc, ThreadPoolExecutor(1) as pool:
+            try:
+                proc.stdin.write(json.dumps(record) + "\n")
+                proc.stdin.flush()
+                row = json.loads(pool.submit(proc.stdout.readline).result(timeout=5))
+                self.assertEqual((row["port"], row["availability"]),
+                                 (healthy["port"], "first_readable"))
+            finally:
+                proc.stdin.close()
+            self.assertEqual(proc.wait(timeout=5), 0)
 
     def test_repeated_source_round(self):
         first = CAPTURE.read_text(encoding="utf-8").splitlines()[0] + "\n"
