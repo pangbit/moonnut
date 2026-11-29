@@ -60,20 +60,22 @@ Apache-2.0 开源，提供读取、显式会话和客户端控制请求。最终
 moon run examples/parse --target native
 ```
 
-在其他项目中使用已发布的 0.1.0 库时，运行 `moon add pangbit/moonnut`。要使用这份源码，
-将其作为本地 workspace 依赖。在 `moon.pkg` 导入 `pangbit/moonnut`。含 `async fn main` 的包
+Mooncakes 上架 **0.2.0** 后，在新的应用模块中运行 `moon add pangbit/moonnut@0.2.0`。
+上架前可将本地源码作为 workspace 依赖。如果需要旧版只读 SDK，请使用
+`moon add pangbit/moonnut@0.1.0`。在 `moon.pkg` 导入 `pangbit/moonnut`。含 `async fn main` 的包
 还需导入 `moonbitlang/async`。
 
 原生异步应用中创建 `Client::new("ups.example.invalid")`，然后调用
 `list_ups()`、`list_vars("demo")`、`get_var("demo", "ups.status")`。
 变量值保留为字符串，例如 `OL CHRG` 不能当成单一枚举值。
 每次 `Client` 读取独立建立连接，按所选传输提交凭据并在结束/失败时关闭。
-0.1.0 默认使用经过验证的 STARTTLS。以这份源码为本地依赖时，还可以通过
+从 0.1.0 升级时，如要保留证书验证，请显式传入 `security=Tls`：
+0.2.0 的默认策略不验证服务端，且在 STARTTLS 被拒绝时允许明文。0.2.0 还可以通过
 `connect()` 或 `with_session()` 使用[持久会话与 tracking](docs/sessions.md)。
 
 ```sh
 # 仅针对已授权且明确指定的服务器
-moon run examples/query --target native -- ups.example.invalid 3493
+moon run examples/query --target native -- ups.example.invalid 3493 --tls
 moon run examples/query --target native -- ups.example.invalid 3493 --ca /path/to/ca.pem
 ```
 
@@ -86,7 +88,7 @@ moon run examples/query --target native -- ups.example.invalid 3493 --ca /path/t
 
 ### 在独立应用中回放已保存的采样
 
-当前源码包含快照 API 和供电事件示例。Mooncakes 已发布的 0.1.0 提供最初的实时读取
+0.2.0 包含快照 API 和供电事件示例。0.1.0 提供最初的实时读取
 接口 `list_ups`、`list_vars` 和 `get_var`。用上方快速开始准备好 native 依赖后，
 可在源码目录运行以下命令体验快照回放。
 
@@ -119,7 +121,7 @@ python3 scripts/packaged_snapshot_smoke.py
 允许明文凭据和查询；握手失败或传输错误不会回退或重试。选择 `Tls`（`--tls`）或
 `TlsCaFile(path)`（`--ca FILE`）可强制验证证书及主机名。`TlsUnverified`
 （`--tls-unverified`）强制加密但不验证证书；`Plaintext`（`--plaintext`）跳过 STARTTLS。
-这改变此前未发布 main 的默认值，已发布 0.1.0 不变。TLS 版本/算法沿用底层库。
+TLS 版本/算法沿用底层库。
 连接/读取默认秒数已按 C CLI 常量调整，但 DNS/地址重试、后端计时、资源上限等仍待逐项对照。
 
 `NutError` 区分非法参数、错误响应格式、规范的服务端错误码、资源超限和提前 EOF。

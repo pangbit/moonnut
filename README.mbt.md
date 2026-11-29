@@ -62,8 +62,9 @@ The first build resolves the dependencies.
 moon run examples/parse --target native
 ```
 
-To use the published 0.1.0 library in another project, run `moon add pangbit/moonnut`.
-To use this source version, add it as a local workspace dependency.
+Once Mooncakes lists **0.2.0**, run `moon add pangbit/moonnut@0.2.0` in a new
+consumer module. Until then, use the checkout as a local workspace dependency.
+For the older read-only SDK, use `moon add pangbit/moonnut@0.1.0` instead.
 Import `pangbit/moonnut` in `moon.pkg`;
 a package with `async fn main` must also import `moonbitlang/async`.
 
@@ -80,13 +81,14 @@ In a native async application, create `Client::new("ups.example.invalid")`, then
 call `list_ups()`, `list_vars("demo")` or `get_var("demo", "ups.status")`. Values
 remain strings; a status like `OL CHRG` must not be treated as a single enum value.
 Each `Client` read opens a connection, optionally submits credentials using the selected
-transport, and closes it including on failure. Version 0.1.0 uses verified STARTTLS
-by default. With the checkout as a local dependency, applications can also use
-`connect()` or `with_session()` for [persistent sessions and tracking](docs/sessions.md).
+transport, and closes it including on failure. When upgrading from 0.1.0, pass
+`security=Tls` to keep certificate verification: the 0.2.0 default does not
+verify the server and allows plaintext if STARTTLS is refused. Version 0.2.0 provides
+`connect()` and `with_session()` for [persistent sessions and tracking](docs/sessions.md).
 
 ```sh
 # Only with authorization for the explicitly named target
-moon run examples/query --target native -- ups.example.invalid 3493
+moon run examples/query --target native -- ups.example.invalid 3493 --tls
 moon run examples/query --target native -- ups.example.invalid 3493 --ca /path/to/ca.pem
 ```
 
@@ -104,8 +106,8 @@ For writable-variable options, separate ranges and command metadata, see
 
 ### Replay saved samples in a separate application
 
-The current checkout includes a snapshot API and a power-event example. The
-published Mooncakes 0.1.0 provides the original live reads (`list_ups`,
+Version 0.2.0 includes a snapshot API and a power-event example.
+Version 0.1.0 provides the original live reads (`list_ups`,
 `list_vars`, and `get_var`). To try snapshot replay, run the following from
 the checkout after the native quick start above has prepared the dependencies.
 
@@ -142,7 +144,6 @@ A failed TLS handshake or transport read does not trigger fallback or retry.
 Use `Tls` (`--tls`) or `TlsCaFile(path)` (`--ca FILE`) to require certificate and
 hostname verification. `TlsUnverified` (`--tls-unverified`) requires encryption
 without certificate verification. `Plaintext` (`--plaintext`) skips STARTTLS.
-This changes the earlier unreleased main default; published 0.1.0 is unchanged.
 TLS protocol/cipher policy follows the underlying library. Timeout values now match
 the C CLI constants, but backend timing, DNS/address retries, resource limits and
 other behavior still have open entries in the acceptance matrix.
